@@ -1,0 +1,32 @@
+/* Cajas y empleados */
+
+.insignia.ok {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.insignia.off {
+  background: #ececf2;
+  color: var(--color-suave);
+}
+
+.credenciales {
+  background: #f5f0fb;
+  border: 1px dashed var(--color-primario);
+  border-radius: var(--radio);
+  padding: 6px 14px 14px;
+  margin: 12px 0;
+}
+
+.fila-copiar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.fila-copiar code {
+  font-size: 1rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}

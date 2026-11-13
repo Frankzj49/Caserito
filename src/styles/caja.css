@@ -1,0 +1,336 @@
+/* Pantalla de caja */
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.barra-caja {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 16px;
+  background: #fff;
+  border-bottom: 1px solid var(--color-borde);
+}
+
+.barra-caja .marca {
+  flex: 1;
+  color: var(--color-primario);
+}
+
+.chip {
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: #efe7f7;
+  font-size: 0.9rem;
+}
+
+.contenido-caja {
+  max-width: 1200px;
+  margin: 16px auto;
+  padding: 0 16px;
+}
+
+.centro {
+  max-width: 380px;
+  margin: 24px auto;
+  text-align: center;
+}
+
+.ok {
+  color: #166534;
+  font-weight: 600;
+}
+
+/* ---------- PIN ---------- */
+.pinpad {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
+.pinpad__puntos {
+  display: flex;
+  gap: 12px;
+  margin: 8px 0;
+}
+
+.punto {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 2px solid var(--color-primario);
+}
+
+.punto.lleno {
+  background: var(--color-primario);
+}
+
+.pinpad__teclas {
+  display: grid;
+  grid-template-columns: repeat(3, 76px);
+  gap: 10px;
+}
+
+.pinpad__teclas button {
+  height: 64px;
+  font-size: 1.4rem;
+  border-radius: 14px;
+}
+
+/* ---------- Punto de venta ---------- */
+.pos {
+  display: grid;
+  grid-template-columns: 1.1fr 1fr;
+  gap: 16px;
+  align-items: start;
+}
+
+.pos__buscar,
+.pos__carro {
+  background: #fff;
+  border: 1px solid var(--color-borde);
+  border-radius: 16px;
+  padding: 16px;
+}
+
+.pos__buscar input[type='search'] {
+  font-size: 1.1rem;
+  padding: 14px;
+}
+
+.aviso-caja {
+  background: #fff7e6;
+  color: #8a4b00;
+  border-radius: 8px;
+  padding: 8px 12px;
+  font-size: 0.9rem;
+}
+
+.subtitulo {
+  margin: 18px 0 8px;
+  font-size: 0.95rem;
+  color: var(--color-suave);
+}
+
+.resultados {
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.resultado {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  text-align: left;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: #fff;
+  color: var(--color-texto);
+  border: 1px solid var(--color-borde);
+  font-weight: 500;
+}
+
+.resultado:hover:not(:disabled) {
+  background: var(--color-fondo);
+}
+
+.resultado .precio {
+  font-weight: 700;
+}
+
+.rapidos {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+  gap: 8px;
+}
+
+.rapidos button {
+  border-radius: 12px;
+  padding: 12px 8px;
+}
+
+.lineas {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.linea {
+  display: grid;
+  grid-template-columns: 1fr auto auto auto;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--color-borde);
+}
+
+.linea__nombre {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.linea__cantidad {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.linea__cantidad input {
+  width: 56px;
+  text-align: center;
+  padding: 6px;
+}
+
+.linea__subtotal {
+  min-width: 80px;
+  text-align: right;
+  font-weight: 600;
+}
+
+.totales {
+  margin-top: 14px;
+}
+
+.totales .fila {
+  display: flex;
+  justify-content: space-between;
+  padding: 3px 0;
+  color: var(--color-suave);
+}
+
+.totales .fila.total {
+  color: var(--color-texto);
+  font-size: 1.5rem;
+  font-weight: 700;
+  border-top: 1px solid var(--color-borde);
+  margin-top: 6px;
+  padding-top: 8px;
+}
+
+button.grande {
+  flex: 1;
+  padding: 14px 20px;
+  font-size: 1.1rem;
+}
+
+/* ---------- Cobro ---------- */
+.total-grande {
+  font-size: 2.2rem;
+  font-weight: 700;
+  margin: 0 0 8px;
+  color: var(--color-primario);
+}
+
+.billetes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.vuelto {
+  font-size: 1.3rem;
+}
+
+/* ---------- Comprobante ---------- */
+.centrado {
+  text-align: center;
+}
+
+.derecha {
+  text-align: right;
+}
+
+.tabla-comprobante {
+  width: 100%;
+  border-collapse: collapse;
+  margin-bottom: 8px;
+}
+
+.tabla-comprobante td {
+  padding: 4px 0;
+}
+
+.tabla-comprobante tr.total td {
+  border-top: 1px solid var(--color-borde);
+  font-weight: 700;
+  padding-top: 8px;
+}
+
+@media (max-width: 860px) {
+  .pos {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media print {
+  body * {
+    visibility: hidden;
+  }
+
+  .comprobante-imprimible,
+  .comprobante-imprimible * {
+    visibility: visible;
+  }
+
+  .comprobante-imprimible {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 76mm;
+    font-size: 12px;
+  }
+
+  .fondo-modal {
+    position: static;
+    background: none;
+    padding: 0;
+  }
+
+  .modal {
+    max-height: none;
+    overflow: visible;
+    box-shadow: none;
+    max-width: none;
+    padding: 0;
+  }
+
+  .no-imprimir {
+    display: none !important;
+  }
+}
+
+/* ---------- Campo de dinero ---------- */
+.campo-monto {
+  position: relative;
+}
+
+.campo-monto__signo {
+  position: absolute;
+  left: 14px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--color-suave);
+  pointer-events: none;
+}
+
+.campo-monto input {
+  padding-left: 30px;
+}

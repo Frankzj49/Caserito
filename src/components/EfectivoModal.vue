@@ -1,0 +1,94 @@
+<script setup>
+import { ref } from 'vue'
+import { collection, doc, serverTimestamp, writeBatch } from 'firebase/firestore'
+import { db } from '../firebase'
+import { useAuthStore } from '../stores/auth'
+import { registrarActividad } from '../utils/actividad'
+import { formatoCLP } from '../utils/formato'
+import InputMonto from './InputMonto.vue'
+
+const props = defineProps({
+  turno: { type: Object, required: true },
+  caja: { type: Object, required: true },
+  empleado: { type: Object, required: true },
+})
+const emit = defineEmits(['cerrar'])
+
+const auth = useAuthStore()
+const tipo = ref('retiro')
+const monto = ref('')
+const motivo = ref('')
+const error = ref('')
+const guardando = ref(false)
+
+async function guardar() {
+  error.value = ''
+  const n = monto.value === '' ? NaN : Number(monto.value)
+  if (!Number.isInteger(n) || n <= 0) {
+    error.value = 'El monto debe ser un número entero mayor que 0.'
+    return
+  }
+  const razon = motivo.value.trim()
+  if (tipo.value === 'retiro' && !razon) {
+    error.value = 'Indica el motivo del retiro.'
+    return
+  }
+
+  guardando.value = true
+  try {
+    const base = ['locales', auth.localId]
+    const lote = writeBatch(db)
+    const ref = doc(collection(db, ...base, 'movimientosEfectivo'))
+    lote.set(ref, {
+      turnoId: props.turno.id,
+      cajaId: props.caja.id,
+      tipo: tipo.value,
+      monto: n,
+      motivo: razon,
+      empleadoId: props.empleado.id,
+      empleadoNombre: props.empleado.nombre,
+      createdAt: serverTimestamp(),
+    })
+    registrarActividad(lote, auth.perfil, {
+      tipo: tipo.value === 'retiro' ? 'retiro_efectivo' : 'ingreso_efectivo',
+      categoria: 'caja',
+      mensaje: `${tipo.value === 'retiro' ? 'Retiro' : 'Ingreso'} de efectivo en ${props.caja.nombre}: ${formatoCLP(n)}${razon ? ` (${razon})` : ''}`,
+      entidadId: ref.id,
+      cajaId: props.caja.id,
+      empleadoNombre: props.empleado.nombre,
+    })
+    await lote.commit()
+    emit('cerrar')
+  } catch {
+    error.value = 'No se pudo registrar. Revisa tu conexión e inténtalo de nuevo.'
+  } finally {
+    guardando.value = false
+  }
+}
+</script>
+
+<template>
+  <div class="fondo-modal" @click.self="emit('cerrar')">
+    <form class="modal" role="dialog" aria-modal="true" aria-labelledby="titulo-efectivo" @submit.prevent="guardar">
+      <h2 id="titulo-efectivo">Retiro o ingreso de efectivo</h2>
+
+      <fieldset class="opciones">
+        <legend>¿Qué quieres registrar?</legend>
+        <label class="opcion"><input v-model="tipo" type="radio" value="retiro" /> Retiro (sale dinero de la caja)</label>
+        <label class="opcion"><input v-model="tipo" type="radio" value="ingreso" /> Ingreso (entra dinero a la caja)</label>
+      </fieldset>
+
+      <label for="ef-monto">Monto</label>
+      <InputMonto id="ef-monto" v-model="monto" required />
+
+      <label for="ef-motivo">Motivo {{ tipo === 'retiro' ? '' : '(opcional)' }}</label>
+      <input id="ef-motivo" v-model="motivo" type="text" maxlength="120" :required="tipo === 'retiro'" />
+
+      <p v-if="error" class="error" role="alert">{{ error }}</p>
+      <div class="acciones">
+        <button type="button" class="secundario" @click="emit('cerrar')">Cancelar</button>
+        <button type="submit" :disabled="guardando">{{ guardando ? 'Guardando…' : 'Guardar' }}</button>
+      </div>
+    </form>
+  </div>
+</template>

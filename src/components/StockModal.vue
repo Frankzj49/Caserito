@@ -1,0 +1,141 @@
+<script setup>
+import { computed, ref } from 'vue'
+import { collection, doc, increment, serverTimestamp, writeBatch } from 'firebase/firestore'
+import { db } from '../firebase'
+import { useAuthStore } from '../stores/auth'
+import { registrarActividad } from '../utils/actividad'
+
+const props = defineProps({
+  producto: { type: Object, required: true },
+})
+const emit = defineEmits(['cerrar'])
+
+const auth = useAuthStore()
+const modo = ref('conteo') // 'conteo' = fijar la cantidad real contada; 'ingreso' = sumar mercadería
+const cantidad = ref('')
+const motivo = ref('')
+const error = ref('')
+const guardando = ref(false)
+
+const stockActual = computed(() => props.producto.stock)
+
+async function guardar() {
+  error.value = ''
+  const n = cantidad.value === '' ? NaN : Number(cantidad.value)
+
+  let delta
+  if (modo.value === 'ingreso') {
+    if (!Number.isInteger(n) || n <= 0) {
+      error.value = 'El ingreso debe ser un número entero mayor que 0.'
+      return
+    }
+    delta = n
+  } else {
+    if (!Number.isInteger(n) || n < 0) {
+      error.value = 'La cantidad contada debe ser un número entero, 0 o mayor.'
+      return
+    }
+    delta = n - stockActual.value
+    if (delta === 0) {
+      error.value = 'La cantidad contada coincide con el stock registrado: no hay nada que ajustar.'
+      return
+    }
+  }
+
+  guardando.value = true
+  try {
+    const base = ['locales', auth.localId]
+    const lote = writeBatch(db)
+    lote.update(doc(db, ...base, 'productos', props.producto.id), { stock: increment(delta) })
+    lote.set(doc(collection(db, ...base, 'movimientos')), {
+      tipo: modo.value, // 'conteo' o 'ingreso'
+      productoId: props.producto.id,
+      delta,
+      stockAnterior: stockActual.value,
+      stockResultante: stockActual.value + delta,
+      motivo: motivo.value.trim(),
+      uid: auth.perfil.uid,
+      createdAt: serverTimestamp(),
+    })
+    const p = props.producto
+    const anterior = stockActual.value
+    const nuevo = anterior + delta
+    const mensaje =
+      modo.value === 'ingreso'
+        ? `Ingreso de ${delta} unidad(es): ${p.nombre}`
+        : anterior < 0
+          ? `Conteo de ${p.nombre}: regularizado (quedan ${nuevo})`
+          : `Conteo de ${p.nombre}: ${anterior} → ${nuevo}`
+    registrarActividad(lote, auth.perfil, {
+      tipo: modo.value === 'ingreso' ? 'stock_ingreso' : 'stock_conteo',
+      categoria: 'inventario',
+      mensaje,
+      entidadId: p.id,
+    })
+    if (nuevo <= p.stockMinimo && anterior > p.stockMinimo) {
+      registrarActividad(lote, auth.perfil, {
+        tipo: 'stock_bajo',
+        categoria: 'inventario',
+        mensaje: `Stock bajo: ${p.nombre} (quedan ${nuevo}, mínimo ${p.stockMinimo})`,
+        entidadId: p.id,
+      })
+    }
+    await lote.commit()
+    emit('cerrar')
+  } catch {
+    error.value = 'No se pudo guardar. Revisa tu conexión e inténtalo de nuevo.'
+  } finally {
+    guardando.value = false
+  }
+}
+</script>
+
+<template>
+  <div class="fondo-modal" @click.self="emit('cerrar')">
+    <form
+      class="modal"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="titulo-stock"
+      @submit.prevent="guardar"
+    >
+      <h2 id="titulo-stock">Stock de {{ producto.nombre }}</h2>
+
+      <p>
+        Stock registrado:
+        <template v-if="stockActual < 0">
+          <strong class="alerta">Sin stock</strong>
+          <span class="alerta"> ({{ -stockActual }} vendidas sin registro)</span>
+        </template>
+        <strong v-else>{{ stockActual }}</strong>
+      </p>
+
+      <fieldset class="opciones">
+        <legend>¿Qué quieres registrar?</legend>
+        <label class="opcion">
+          <input v-model="modo" type="radio" value="conteo" />
+          Conteo físico (la cantidad real que hay en el local)
+        </label>
+        <label class="opcion">
+          <input v-model="modo" type="radio" value="ingreso" />
+          Ingreso de mercadería (unidades que llegan)
+        </label>
+      </fieldset>
+
+      <label for="s-cantidad">
+        {{ modo === 'conteo' ? 'Cantidad contada' : 'Unidades que ingresan' }}
+      </label>
+      <input id="s-cantidad" v-model="cantidad" type="number" min="0" step="1" required />
+
+      <label for="s-motivo">Motivo (opcional)</label>
+      <input id="s-motivo" v-model="motivo" type="text" />
+
+      <p v-if="error" class="error" role="alert">{{ error }}</p>
+
+      <div class="acciones">
+        <button type="button" class="secundario" @click="emit('cerrar')">Cancelar</button>
+        <button type="submit" :disabled="guardando">{{ guardando ? 'Guardando…' : 'Guardar' }}</button>
+      </div>
+    </form>
+  </div>
+</template>

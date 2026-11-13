@@ -1,0 +1,350 @@
+<script setup>
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { useRouter } from 'vue-router'
+import {
+  collection,
+  doc,
+  getDoc,
+  limit,
+  onSnapshot,
+  query,
+  serverTimestamp,
+  where,
+  writeBatch,
+} from 'firebase/firestore'
+import { db } from '../firebase'
+import { MARCA } from '../marca'
+import { useAuthStore } from '../stores/auth'
+import { useColeccion } from '../composables/useColeccion'
+import { registrarActividad } from '../utils/actividad'
+import { formatoCLP } from '../utils/formato'
+import { horaCorta, msDe } from '../utils/fechas'
+import { efectivoEsperado, resumenDeMovimientos, resumenDeVentas } from '../utils/venta'
+import AbrirTurno from '../components/AbrirTurno.vue'
+import CierreModal from '../components/CierreModal.vue'
+import ComprobanteModal from '../components/ComprobanteModal.vue'
+import EfectivoModal from '../components/EfectivoModal.vue'
+import PinPad from '../components/PinPad.vue'
+import PuntoDeVenta from '../components/PuntoDeVenta.vue'
+import VentasTurnoModal from '../components/VentasTurnoModal.vue'
+
+const auth = useAuthStore()
+const router = useRouter()
+const base = ['locales', auth.localId]
+const cajaId = auth.perfil.cajaId
+
+const nombreLocal = ref('')
+const caja = ref(null) // documento de la caja
+const turno = ref(undefined) // undefined = cargando, null = sin turno abierto
+const ventasTurno = ref([])
+const movimientosTurno = ref([])
+const empleadoActual = ref(null) // { id, nombre }
+const modal = ref(null) // { tipo: 'cambiar' | 'efectivo' | 'cierre' | 'ventas' | 'comprobante', venta? }
+const mensaje = ref('')
+const abriendo = ref(false)
+const lineasEnCarro = ref(0)
+const avisoCarro = ref('')
+const enLinea = ref(navigator.onLine)
+
+const { items: empleados } = useColeccion('empleados')
+const { items: productos, cargando: cargandoProductos } = useColeccion('productos')
+
+const empleadosActivos = computed(() => empleados.value.filter((e) => e.activo !== false))
+
+// El empleado actual solo vale mientras siga activo.
+const empleado = computed(() => {
+  const actual = empleadoActual.value
+  if (!actual) return null
+  if (!empleados.value.length) return actual
+  const e = empleados.value.find((x) => x.id === actual.id)
+  return e && e.activo !== false ? { id: e.id, nombre: e.nombre } : null
+})
+
+const resumenVentas = computed(() => resumenDeVentas(ventasTurno.value))
+const resumenMovs = computed(() => resumenDeMovimientos(movimientosTurno.value))
+const esperado = computed(() =>
+  turno.value ? efectivoEsperado(turno.value.montoInicial, resumenVentas.value, resumenMovs.value) : 0,
+)
+const cargando = computed(() => !caja.value || turno.value === undefined || cargandoProductos.value)
+
+// ---- Empleado actual: se recuerda para este turno en este navegador ----
+const claveEmpleado = (turnoId) => `caserito:empleado:${turnoId}`
+
+function guardarEmpleado(turnoId, e) {
+  try {
+    localStorage.setItem(claveEmpleado(turnoId), JSON.stringify({ id: e.id, nombre: e.nombre }))
+  } catch {
+    // Sin almacenamiento: habrá que identificarse de nuevo al recargar.
+  }
+}
+
+function restaurarEmpleado(turnoId) {
+  try {
+    const guardado = localStorage.getItem(claveEmpleado(turnoId))
+    empleadoActual.value = guardado ? JSON.parse(guardado) : null
+  } catch {
+    empleadoActual.value = null
+  }
+}
+
+function elegirEmpleado(e) {
+  empleadoActual.value = { id: e.id, nombre: e.nombre }
+  if (turno.value) guardarEmpleado(turno.value.id, e)
+  modal.value = null
+}
+
+// ---- Suscripciones ----
+let cancelar = []
+let cancelarTurno = []
+
+const alCambiarConexion = () => {
+  enLinea.value = navigator.onLine
+}
+
+onMounted(async () => {
+  window.addEventListener('online', alCambiarConexion)
+  window.addEventListener('offline', alCambiarConexion)
+
+  try {
+    const snap = await getDoc(doc(db, ...base))
+    nombreLocal.value = snap.exists() ? snap.data().nombre : ''
+  } catch {
+    nombreLocal.value = ''
+  }
+
+  cancelar = [
+    onSnapshot(doc(db, ...base, 'cajas', cajaId), (snap) => {
+      caja.value = snap.exists() ? { id: snap.id, ...snap.data() } : null
+    }),
+    onSnapshot(
+      query(
+        collection(db, ...base, 'turnos'),
+        where('cajaId', '==', cajaId),
+        where('estado', '==', 'abierto'),
+        limit(1),
+      ),
+      (snap) => {
+        turno.value = snap.empty ? null : { id: snap.docs[0].id, ...snap.docs[0].data() }
+      },
+    ),
+  ]
+})
+
+onUnmounted(() => {
+  window.removeEventListener('online', alCambiarConexion)
+  window.removeEventListener('offline', alCambiarConexion)
+  cancelar.forEach((c) => c())
+  cancelarTurno.forEach((c) => c())
+})
+
+// Al abrirse o cambiar el turno: escuchar sus ventas y movimientos de efectivo.
+watch(
+  () => turno.value?.id,
+  (id) => {
+    cancelarTurno.forEach((c) => c())
+    cancelarTurno = []
+    ventasTurno.value = []
+    movimientosTurno.value = []
+    if (!id) {
+      empleadoActual.value = null
+      return
+    }
+    restaurarEmpleado(id)
+    const delTurno = (nombre) =>
+      query(
+        collection(db, ...base, nombre),
+        where('cajaId', '==', cajaId),
+        where('turnoId', '==', id),
+      )
+    cancelarTurno = [
+      onSnapshot(delTurno('ventas'), (snap) => {
+        ventasTurno.value = snap.docs.map((d) => ({
+          id: d.id,
+          ...d.data({ serverTimestamps: 'estimate' }),
+        }))
+      }),
+      onSnapshot(delTurno('movimientosEfectivo'), (snap) => {
+        movimientosTurno.value = snap.docs.map((d) => ({ id: d.id, ...d.data() }))
+      }),
+    ]
+  },
+  { immediate: true },
+)
+
+// ---- Acciones ----
+async function abrirTurno({ empleado: emp, montoInicial }) {
+  mensaje.value = ''
+  abriendo.value = true
+  try {
+    const lote = writeBatch(db)
+    const ref = doc(collection(db, ...base, 'turnos'))
+    lote.set(ref, {
+      cajaId,
+      cajaNombre: caja.value.nombre,
+      estado: 'abierto',
+      montoInicial,
+      empleadoId: emp.id,
+      empleadoNombre: emp.nombre,
+      abiertoEn: serverTimestamp(),
+    })
+    registrarActividad(lote, auth.perfil, {
+      tipo: 'turno_abierto',
+      categoria: 'caja',
+      mensaje: `Turno abierto en ${caja.value.nombre} por ${emp.nombre} (efectivo inicial ${formatoCLP(montoInicial)})`,
+      entidadId: ref.id,
+      cajaId,
+      empleadoNombre: emp.nombre,
+    })
+    guardarEmpleado(ref.id, emp)
+    await lote.commit()
+  } catch {
+    mensaje.value = 'No se pudo abrir el turno. Revisa tu conexión e inténtalo de nuevo.'
+  } finally {
+    abriendo.value = false
+  }
+}
+
+function alVender(venta) {
+  modal.value = { tipo: 'comprobante', venta }
+}
+
+function alCerrarTurno() {
+  if (turno.value) {
+    try {
+      localStorage.removeItem(claveEmpleado(turno.value.id))
+    } catch {
+      // nada que limpiar
+    }
+  }
+  empleadoActual.value = null
+  modal.value = null
+}
+
+// Una venta a medias pertenece al empleado que la empezó: no se cambia de empleado ni se
+// cierra el turno hasta cobrarla o vaciarla.
+function abrirModal(tipo) {
+  avisoCarro.value = ''
+  if ((tipo === 'cambiar' || tipo === 'cierre') && lineasEnCarro.value > 0) {
+    avisoCarro.value =
+      tipo === 'cambiar'
+        ? 'Hay una venta en curso. Cóbrala o vacíala antes de cambiar de empleado.'
+        : 'Hay una venta en curso. Cóbrala o vacíala antes de cerrar el turno.'
+    return
+  }
+  modal.value = { tipo }
+}
+
+watch(lineasEnCarro, (n) => {
+  if (n === 0) avisoCarro.value = ''
+})
+
+async function salir() {
+  await auth.cerrarSesion()
+  router.replace('/login')
+}
+</script>
+
+<template>
+  <div class="app-caja">
+    <header class="barra-caja">
+      <div class="marca">
+        <strong>{{ MARCA.nombre }}</strong>
+        <span v-if="nombreLocal"> · {{ nombreLocal }}</span>
+        <span v-if="caja"> · {{ caja.nombre }}</span>
+      </div>
+
+      <template v-if="turno && empleado">
+        <span class="chip">
+          Atiende: <strong>{{ empleado.nombre }}</strong>
+          <small v-if="turno.abiertoEn" class="suave"> · desde {{ horaCorta(msDe(turno.abiertoEn)) }}</small>
+        </span>
+        <button class="secundario chico" @click="modal = { tipo: 'ventas' }">Ventas del turno</button>
+        <button class="secundario chico" @click="modal = { tipo: 'efectivo' }">Retiro / ingreso</button>
+        <button class="secundario chico" @click="abrirModal('cambiar')">Cambiar empleado</button>
+        <button class="secundario chico" @click="abrirModal('cierre')">Cerrar turno</button>
+      </template>
+
+      <span v-if="!enLinea" class="insignia off">Sin conexión</span>
+      <button class="secundario chico" @click="salir">Cerrar sesión</button>
+    </header>
+
+    <main class="contenido-caja">
+      <p v-if="mensaje" class="error" role="alert">{{ mensaje }}</p>
+      <p v-if="avisoCarro" class="aviso-caja" role="status">{{ avisoCarro }}</p>
+      <p v-if="cargando">Cargando…</p>
+
+      <p v-else-if="caja.activa === false" class="error" role="alert">
+        Esta caja está desactivada. Habla con el administrador.
+      </p>
+
+      <AbrirTurno
+        v-else-if="turno === null"
+        :empleados="empleadosActivos"
+        :procesando="abriendo"
+        @abrir="abrirTurno"
+      />
+
+      <section v-else-if="!empleado" class="centro">
+        <h2>Identifícate para continuar</h2>
+        <PinPad :empleados="empleadosActivos" @identificado="elegirEmpleado" />
+      </section>
+
+      <PuntoDeVenta
+        v-else
+        :caja="caja"
+        :turno="turno"
+        :empleado="empleado"
+        :productos="productos"
+        :en-linea="enLinea"
+        @vendido="alVender"
+        @carro="(n) => (lineasEnCarro = n)"
+      />
+    </main>
+
+    <!-- Ventanas -->
+    <div v-if="modal?.tipo === 'cambiar'" class="fondo-modal" @click.self="modal = null">
+      <div class="modal" role="dialog" aria-modal="true" aria-labelledby="titulo-cambiar">
+        <h2 id="titulo-cambiar">Cambiar de empleado</h2>
+        <p class="suave">El nuevo empleado ingresa su PIN.</p>
+        <PinPad :empleados="empleadosActivos" @identificado="elegirEmpleado" />
+        <div class="acciones">
+          <button type="button" class="secundario" @click="modal = null">Cancelar</button>
+        </div>
+      </div>
+    </div>
+
+    <EfectivoModal
+      v-if="modal?.tipo === 'efectivo' && turno && empleado"
+      :turno="turno"
+      :caja="caja"
+      :empleado="empleado"
+      @cerrar="modal = null"
+    />
+
+    <CierreModal
+      v-if="modal?.tipo === 'cierre' && turno && empleado"
+      :turno="turno"
+      :caja="caja"
+      :empleado="empleado"
+      :resumen-ventas="resumenVentas"
+      :resumen-movs="resumenMovs"
+      :esperado="esperado"
+      @cerrar="modal = null"
+      @cerrado="alCerrarTurno"
+    />
+
+    <VentasTurnoModal
+      v-if="modal?.tipo === 'ventas'"
+      :ventas="ventasTurno"
+      @ver="(v) => (modal = { tipo: 'comprobante', venta: v })"
+      @cerrar="modal = null"
+    />
+
+    <ComprobanteModal
+      v-if="modal?.tipo === 'comprobante'"
+      :venta="modal.venta"
+      :nombre-local="nombreLocal"
+      @cerrar="modal = null"
+    />
+  </div>
+</template>
