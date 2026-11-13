@@ -1,0 +1,9 @@
+# Normaliza los finales de línea (evita avisos LF/CRLF entre Windows y GitHub)
+* text=auto
+
+# Archivos binarios
+*.docx binary
+*.zip binary
+*.png binary
+*.jpg binary
+*.ico binary

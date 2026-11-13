@@ -1,0 +1,23 @@
+# Dependencias y compilación
+node_modules/
+dist/
+
+# Variables de entorno (la plantilla .env.example SÍ se versiona)
+.env
+.env.*
+!.env.example
+
+# Firebase
+.firebase/
+firebase-debug.log*
+firebase-debug.*.log*
+ui-debug.log
+firestore-debug.log
+emulator-data/
+
+# Logs y editor
+*.log
+npm-debug.log*
+.vscode/*
+!.vscode/extensions.json
+.DS_Store
