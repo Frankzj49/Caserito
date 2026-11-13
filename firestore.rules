@@ -1,0 +1,270 @@
+rules_version = '2';
+
+// =====================================================================
+// REGLAS DE SEGURIDAD — POS Core
+// Modelo: todo lo de un local cuelga de /locales/{localId}.
+// Roles: 'admin' y 'caja'. El perfil de cada cuenta está en /usuarios/{uid}.
+// Las altas de locales y de administradores NO se hacen desde la app:
+// las hace el dueño del producto (consola de Firebase o Admin SDK).
+// =====================================================================
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ---------------------------------------------------------------
+    // Funciones comunes
+    // ---------------------------------------------------------------
+    function tienePerfil() {
+      return request.auth != null &&
+        exists(/databases/$(database)/documents/usuarios/$(request.auth.uid));
+    }
+
+    function perfil() {
+      return get(/databases/$(database)/documents/usuarios/$(request.auth.uid)).data;
+    }
+
+    function esDelLocal(localId) {
+      return tienePerfil() && perfil().activo == true && perfil().localId == localId;
+    }
+
+    function esAdmin(localId) {
+      return esDelLocal(localId) && perfil().rol == 'admin';
+    }
+
+    function esCaja(localId) {
+      return esDelLocal(localId) && perfil().rol == 'caja';
+    }
+
+    // true si, al actualizar, solo cambian los campos indicados
+    function soloCambia(campos) {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(campos);
+    }
+
+    // La caja solo puede tocar el stock (y marcar la venta que lo origina):
+    //  - al CREAR una venta en el mismo lote: el stock solo puede bajar
+    //  - al ANULAR una venta en el mismo lote: el stock solo puede subir
+    // Limitación conocida: las reglas no verifican la cantidad exacta.
+    function ajusteDeStockPorVenta(localId) {
+      let nuevo = request.resource.data;
+      let viejo = resource.data;
+      let ventaPath = /databases/$(database)/documents/locales/$(localId)/ventas/$(nuevo.ultimaVentaId);
+      return nuevo.diff(viejo).affectedKeys().hasOnly(['stock', 'ultimaVentaId'])
+        && nuevo.stock is int
+        && getAfter(ventaPath).data.cajaId == perfil().cajaId
+        && (
+          (!exists(ventaPath)
+            && getAfter(ventaPath).data.estado == 'completada'
+            && nuevo.stock < viejo.stock)
+          ||
+          (exists(ventaPath)
+            && get(ventaPath).data.estado == 'completada'
+            && getAfter(ventaPath).data.estado == 'anulada'
+            && nuevo.stock > viejo.stock)
+        );
+    }
+
+    // Venta nueva: número y secuencia de la propia caja, turno abierto, etc.
+    function ventaValida(localId) {
+      let v = request.resource.data;
+      let cajaPath = /databases/$(database)/documents/locales/$(localId)/cajas/$(perfil().cajaId);
+      let turnoPath = /databases/$(database)/documents/locales/$(localId)/turnos/$(v.turnoId);
+      return v.cajaId == perfil().cajaId
+        && v.estado == 'completada'
+        && v.metodoPago in ['efectivo', 'tarjeta']
+        && v.total is int && v.total >= 0
+        && v.items is list && v.items.size() > 0
+        && v.secuencia is int
+        && v.secuencia == get(cajaPath).data.secuenciaVenta + 1
+        && getAfter(cajaPath).data.secuenciaVenta == v.secuencia
+        && v.numero is string
+        && v.numero.matches('^' + get(cajaPath).data.prefijo + '-[0-9]+$')
+        && get(turnoPath).data.estado == 'abierto'
+        && get(turnoPath).data.cajaId == perfil().cajaId
+        && v.createdAt == request.time;
+    }
+
+    // Anular una venta exige una autorización APROBADA para esa venta
+    function anulacionAutorizada(localId, ventaId) {
+      let nuevo = request.resource.data;
+      let autPath = /databases/$(database)/documents/locales/$(localId)/autorizaciones/$(nuevo.anulacion.autorizacionId);
+      return resource.data.cajaId == perfil().cajaId
+        && resource.data.estado == 'completada'
+        && nuevo.estado == 'anulada'
+        && soloCambia(['estado', 'anulacion'])
+        && get(autPath).data.estado == 'aprobada'
+        && get(autPath).data.tipo == 'anular_venta'
+        && get(autPath).data.ventaId == ventaId
+        && get(autPath).data.cajaId == perfil().cajaId;
+    }
+
+    // Registro de actividad (notificaciones): solo se crea, con hora del servidor
+    // y fecha de expiración razonable (el cliente usa 30 días; se tolera un reloj desajustado).
+    function actividadValida() {
+      let a = request.resource.data;
+      return a.keys().hasAll(['tipo', 'categoria', 'mensaje', 'uid', 'autor', 'createdAt', 'expiraEn'])
+        && a.keys().hasOnly(['tipo', 'categoria', 'mensaje', 'entidadId', 'uid', 'autor',
+                             'cajaId', 'empleadoNombre', 'createdAt', 'expiraEn'])
+        && a.tipo is string && a.tipo.size() > 0 && a.tipo.size() <= 40
+        && a.categoria in ['ventas', 'inventario', 'productos', 'caja', 'autorizaciones', 'catalogo', 'personal']
+        && a.mensaje is string && a.mensaje.size() > 0 && a.mensaje.size() <= 200
+        && a.autor is string && a.autor.size() <= 80
+        && a.uid == request.auth.uid
+        && a.createdAt == request.time
+        && a.expiraEn is timestamp
+        && a.expiraEn > request.time
+        && a.expiraEn <= request.time + duration.value(45, 'd');
+    }
+
+    // ---------------------------------------------------------------
+    // Usuarios (perfil: local y rol)
+    // ---------------------------------------------------------------
+    match /usuarios/{uid} {
+      // Cada cuenta solo puede leer su propio perfil
+      allow get: if request.auth != null && request.auth.uid == uid;
+
+      // El administrador puede dar de alta cuentas de CAJA de su propio local.
+      // Nunca puede crear otro administrador (evita escalar privilegios).
+      allow create: if esAdmin(request.resource.data.localId)
+        && request.resource.data.rol == 'caja'
+        && request.resource.data.activo is bool
+        && request.resource.data.keys().hasOnly(['localId', 'rol', 'cajaId', 'nombre', 'activo']);
+
+      allow update: if esAdmin(resource.data.localId)
+        && resource.data.rol == 'caja'
+        && request.resource.data.rol == 'caja'
+        && request.resource.data.localId == resource.data.localId
+        && request.resource.data.keys().hasOnly(['localId', 'rol', 'cajaId', 'nombre', 'activo']);
+
+      allow list, delete: if false;
+    }
+
+    // ---------------------------------------------------------------
+    // Locales y todo lo que cuelga de ellos
+    // ---------------------------------------------------------------
+    match /locales/{localId} {
+      allow get: if esDelLocal(localId);
+      allow update: if esAdmin(localId);
+      allow create, delete, list: if false;
+
+      // ---- Cajas
+      match /cajas/{cajaId} {
+        allow get: if esAdmin(localId) || (esCaja(localId) && perfil().cajaId == cajaId);
+        allow list: if esAdmin(localId);
+        allow create: if esAdmin(localId);
+        allow delete: if false;
+        allow update: if esAdmin(localId)
+          || (esCaja(localId)
+              && perfil().cajaId == cajaId
+              && soloCambia(['secuenciaVenta'])
+              && request.resource.data.secuenciaVenta == resource.data.secuenciaVenta + 1);
+      }
+
+      // ---- Empleados (el PIN se verifica en la caja: el hash debe ser legible)
+      match /empleados/{empleadoId} {
+        allow read: if esDelLocal(localId);
+        allow create, update: if esAdmin(localId);
+        allow delete: if false;
+      }
+
+      // ---- Productos
+      match /productos/{productoId} {
+        allow read: if esDelLocal(localId);
+        allow create, delete: if esAdmin(localId);
+        allow update: if esAdmin(localId)
+          || (esCaja(localId) && ajusteDeStockPorVenta(localId));
+      }
+
+      // ---- Categorías y proveedores
+      match /categorias/{id} {
+        allow read: if esDelLocal(localId);
+        allow write: if esAdmin(localId);
+      }
+
+      match /proveedores/{id} {
+        allow read: if esDelLocal(localId);
+        allow write: if esAdmin(localId);
+      }
+
+      // ---- Turnos de caja
+      match /turnos/{turnoId} {
+        allow read: if esAdmin(localId)
+          || (esCaja(localId) && resource.data.cajaId == perfil().cajaId);
+        allow create: if esCaja(localId)
+          && request.resource.data.cajaId == perfil().cajaId
+          && request.resource.data.estado == 'abierto'
+          && request.resource.data.montoInicial is int
+          && request.resource.data.montoInicial >= 0;
+        allow update: if esCaja(localId)
+          && resource.data.cajaId == perfil().cajaId
+          && resource.data.estado == 'abierto'
+          && request.resource.data.estado == 'cerrado'
+          && soloCambia(['estado', 'cerradoEn', 'efectivoContado', 'efectivoEsperado',
+                         'diferencia', 'cerradoPorEmpleadoId', 'cerradoPorEmpleadoNombre', 'resumen']);
+        allow delete: if false;
+      }
+
+      // ---- Retiros e ingresos de efectivo durante un turno (solo se crean)
+      match /movimientosEfectivo/{movId} {
+        allow read: if esAdmin(localId)
+          || (esCaja(localId) && resource.data.cajaId == perfil().cajaId);
+        allow create: if esCaja(localId)
+          && request.resource.data.cajaId == perfil().cajaId
+          && request.resource.data.tipo in ['retiro', 'ingreso']
+          && request.resource.data.monto is int
+          && request.resource.data.monto > 0
+          && request.resource.data.motivo is string
+          && request.resource.data.motivo.size() <= 120
+          && get(/databases/$(database)/documents/locales/$(localId)/turnos/$(request.resource.data.turnoId)).data.estado == 'abierto'
+          && get(/databases/$(database)/documents/locales/$(localId)/turnos/$(request.resource.data.turnoId)).data.cajaId == perfil().cajaId
+          && request.resource.data.createdAt == request.time;
+        allow update, delete: if false;
+      }
+
+      // ---- Ventas (inmutables; solo se anulan con autorización aprobada)
+      match /ventas/{ventaId} {
+        allow read: if esAdmin(localId)
+          || (esCaja(localId) && resource.data.cajaId == perfil().cajaId);
+        allow create: if esCaja(localId) && ventaValida(localId);
+        allow update: if esCaja(localId) && anulacionAutorizada(localId, ventaId);
+        allow delete: if false;
+      }
+
+      // ---- Movimientos de inventario (solo se crean; nunca se editan)
+      match /movimientos/{movId} {
+        allow read: if esAdmin(localId);
+        allow create: if esAdmin(localId)
+          || (esCaja(localId)
+              && request.resource.data.cajaId == perfil().cajaId
+              && request.resource.data.tipo in ['venta', 'anulacion']
+              && request.resource.data.createdAt == request.time);
+        allow update, delete: if false;
+      }
+
+      // ---- Actividad (notificaciones del administrador)
+      match /actividad/{actId} {
+        allow read: if esAdmin(localId);
+        allow create: if (esAdmin(localId) && actividadValida())
+          || (esCaja(localId) && actividadValida()
+              && request.resource.data.cajaId == perfil().cajaId);
+        allow update, delete: if false;
+      }
+
+      // ---- Autorizaciones del administrador
+      match /autorizaciones/{autId} {
+        allow read: if esAdmin(localId)
+          || (esCaja(localId) && resource.data.cajaId == perfil().cajaId);
+        allow create: if esCaja(localId)
+          && request.resource.data.cajaId == perfil().cajaId
+          && request.resource.data.estado == 'pendiente'
+          && request.resource.data.tipo in ['quitar_item', 'descuento', 'cambio_precio', 'anular_venta']
+          && request.resource.data.createdAt == request.time;
+        allow update: if esAdmin(localId)
+          && resource.data.estado == 'pendiente'
+          && request.resource.data.estado in ['aprobada', 'rechazada']
+          && soloCambia(['estado', 'resueltoPor', 'resueltoEn'])
+          && request.resource.data.resueltoPor == request.auth.uid
+          && request.resource.data.resueltoEn == request.time;
+        allow delete: if false;
+      }
+    }
+  }
+}
