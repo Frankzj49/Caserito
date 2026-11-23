@@ -7,5 +7,6 @@ import './styles/panel.css'
 import './styles/notificaciones.css'
 import './styles/personal.css'
 import './styles/caja.css'
+import './styles/autorizaciones.css'
 
 createApp(App).use(createPinia()).use(router).mount('#app')

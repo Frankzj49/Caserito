@@ -19,6 +19,7 @@ const fecha = computed(() => fechaHora(msDe(props.venta.createdAt) || Date.now()
       <div class="comprobante-imprimible">
         <h2 id="titulo-comprobante" class="centrado">Comprobante interno</h2>
         <p class="centrado suave">No es una boleta tributaria.</p>
+        <p v-if="venta.estado === 'anulada'" class="error centrado"><strong>VENTA ANULADA</strong></p>
         <p v-if="nombreLocal" class="centrado"><strong>{{ nombreLocal }}</strong></p>
 
         <p>
@@ -30,7 +31,10 @@ const fecha = computed(() => fechaHora(msDe(props.venta.createdAt) || Date.now()
         <table class="tabla-comprobante">
           <tbody>
             <tr v-for="(i, n) in venta.items" :key="n">
-              <td>{{ i.cantidad }} × {{ i.nombre }}</td>
+              <td>
+                {{ i.cantidad }} × {{ i.nombre }}
+                <template v-if="i.descuento"><br /><small>Descuento −{{ formatoCLP(i.descuento) }}</small></template>
+              </td>
               <td class="derecha">{{ formatoCLP(i.subtotal) }}</td>
             </tr>
           </tbody>

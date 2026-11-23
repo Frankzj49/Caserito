@@ -82,10 +82,12 @@ service cloud.firestore {
         && v.createdAt == request.time;
     }
 
-    // Anular una venta exige una autorización APROBADA para esa venta
+    // Anular una venta exige una autorización APROBADA para esa venta, vigente (10 minutos)
+    // y que la venta sea del turno que sigue abierto
     function anulacionAutorizada(localId, ventaId) {
       let nuevo = request.resource.data;
       let autPath = /databases/$(database)/documents/locales/$(localId)/autorizaciones/$(nuevo.anulacion.autorizacionId);
+      let turnoPath = /databases/$(database)/documents/locales/$(localId)/turnos/$(resource.data.turnoId);
       return resource.data.cajaId == perfil().cajaId
         && resource.data.estado == 'completada'
         && nuevo.estado == 'anulada'
@@ -93,7 +95,9 @@ service cloud.firestore {
         && get(autPath).data.estado == 'aprobada'
         && get(autPath).data.tipo == 'anular_venta'
         && get(autPath).data.ventaId == ventaId
-        && get(autPath).data.cajaId == perfil().cajaId;
+        && get(autPath).data.cajaId == perfil().cajaId
+        && request.time < get(autPath).data.resueltoEn + duration.value(10, 'm')
+        && get(turnoPath).data.estado == 'abierto';
     }
 
     // Registro de actividad (notificaciones): solo se crea, con hora del servidor
@@ -260,7 +264,7 @@ service cloud.firestore {
         allow update: if esAdmin(localId)
           && resource.data.estado == 'pendiente'
           && request.resource.data.estado in ['aprobada', 'rechazada']
-          && soloCambia(['estado', 'resueltoPor', 'resueltoEn'])
+          && soloCambia(['estado', 'resueltoPor', 'resueltoPorNombre', 'resueltoEn'])
           && request.resource.data.resueltoPor == request.auth.uid
           && request.resource.data.resueltoEn == request.time;
         allow delete: if false;

@@ -3,10 +3,14 @@
 
 export const IVA = 0.19
 export const MAX_LINEAS = 40
+export const MAX_PRECIO = 99_999_999
+
+// Subtotal de una línea: precio × cantidad, menos el descuento en pesos (si lo hay).
+export const subtotalDeLinea = (l) => l.precio * l.cantidad - (l.descuento ?? 0)
 
 // Los precios ya incluyen IVA: el total es la suma y el IVA se extrae hacia atrás.
 export function totalesDeCarro(carro) {
-  const total = carro.reduce((suma, l) => suma + l.precio * l.cantidad, 0)
+  const total = carro.reduce((suma, l) => suma + subtotalDeLinea(l), 0)
   const neto = Math.round(total / (1 + IVA))
   return { total, neto, iva: total - neto }
 }
@@ -26,9 +30,17 @@ export function agregarAlCarro(carro, producto, cantidad = 1) {
     productoId: producto.id,
     nombre: producto.nombre,
     precio: producto.precio,
+    precioOriginal: producto.precio,
+    descuento: 0,
     cantidad,
     codigo: (producto.codigos ?? [])[0] ?? null,
   })
+}
+
+// El descuento nunca puede superar el subtotal bruto de la línea.
+const ajustarDescuento = (linea) => {
+  const bruto = linea.precio * linea.cantidad
+  if ((linea.descuento ?? 0) > bruto) linea.descuento = bruto
 }
 
 // Cambio manual de cantidad (mínimo 1). Cada cambio queda registrado en `cambios`.
@@ -38,10 +50,32 @@ export function cambiarCantidad(carro, productoId, nueva, cambios) {
   if (!Number.isInteger(nueva) || nueva < 1 || nueva > 9999 || nueva === linea.cantidad) return false
   cambios.push({ productoId, nombre: linea.nombre, de: linea.cantidad, a: nueva })
   linea.cantidad = nueva
+  ajustarDescuento(linea)
   return true
 }
 
-// Quitar un producto del carro. Queda registrado en `quitados`.
+// Descuento en pesos sobre un producto (de toda la línea). Requiere autorización.
+export function aplicarDescuento(carro, productoId, monto) {
+  const linea = carro.find((l) => l.productoId === productoId)
+  if (!linea) return false
+  const bruto = linea.precio * linea.cantidad
+  if (!Number.isInteger(monto) || monto < 1 || monto > bruto) return false
+  linea.descuento = monto
+  return true
+}
+
+// Otro precio por unidad para un producto en esta venta. Requiere autorización.
+export function cambiarPrecioLinea(carro, productoId, nuevoPrecio) {
+  const linea = carro.find((l) => l.productoId === productoId)
+  if (!linea) return false
+  if (!Number.isInteger(nuevoPrecio) || nuevoPrecio < 1 || nuevoPrecio > MAX_PRECIO) return false
+  if (nuevoPrecio === linea.precio) return false
+  linea.precio = nuevoPrecio
+  ajustarDescuento(linea)
+  return true
+}
+
+// Quitar un producto del carro. Queda registrado en `quitados`. Requiere autorización.
 export function quitarDelCarro(carro, productoId, quitados) {
   const i = carro.findIndex((l) => l.productoId === productoId)
   if (i < 0) return false

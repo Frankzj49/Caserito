@@ -3,6 +3,7 @@ import { computed, ref } from 'vue'
 import { collection, limit, onSnapshot, orderBy, query, where } from 'firebase/firestore'
 import { db } from '../firebase'
 import { useAuthStore } from './auth'
+import { VIGENCIA_MS } from '../utils/autorizaciones'
 
 const TIPOS_AUTORIZACION = {
   quitar_item: 'quitar un producto',
@@ -117,11 +118,12 @@ export const useNotificacionesStore = defineStore('notificaciones', () => {
       })
     }
     for (const a of autorizaciones.value) {
+      if (Date.now() - a.ms >= VIGENCIA_MS) continue // vencida: la caja ya no la espera
       lista.push({
         id: `aut-${a.id}`,
         tipo: 'autorizacion_solicitada',
         categoria: 'autorizaciones',
-        mensaje: `Solicitud para ${TIPOS_AUTORIZACION[a.tipo] ?? 'una operación'}`,
+        mensaje: `${a.cajaNombre ?? 'Caja'}: ${a.detalle?.texto ?? TIPOS_AUTORIZACION[a.tipo] ?? 'solicitud'}`,
         ms: a.ms,
       })
     }

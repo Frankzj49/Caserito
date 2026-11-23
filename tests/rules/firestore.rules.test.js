@@ -6,6 +6,7 @@ import {
   assertSucceeds,
 } from '@firebase/rules-unit-testing'
 import {
+  Timestamp,
   collection,
   deleteDoc,
   doc,
@@ -355,7 +356,8 @@ describe('Anulación de ventas', () => {
   async function crearAutorizacion(id, extra = {}) {
     await env.withSecurityRulesDisabled(async (ctx) => {
       await setDoc(doc(ctx.firestore(), `locales/L1/autorizaciones/${id}`), {
-        tipo: 'anular_venta', cajaId: 'c1', ventaId: 'v1', estado: 'aprobada', ...extra,
+        tipo: 'anular_venta', cajaId: 'c1', ventaId: 'v1', estado: 'aprobada',
+        resueltoEn: Timestamp.fromMillis(Date.now()), ...extra,
       })
     })
   }

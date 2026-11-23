@@ -19,6 +19,7 @@ Caserito busca que un minimarket o negocio de barrio pueda llevar su inventario 
 - Cajas: alta con su acceso generado, activar, desactivar y restablecer acceso.
 - Empleados con PIN de 4 dígitos, únicos en el local.
 - Notificaciones (campana): actividad con hora y apartado, pendientes de stock, filtro por categoría.
+- Autorizaciones: bandeja de solicitudes de las cajas con aprobar y rechazar, solicitudes vencidas e historial.
 
 **Pantalla de caja**
 - Identificación del empleado con PIN y apertura de turno con efectivo inicial.
@@ -27,9 +28,9 @@ Caserito busca que un minimarket o negocio de barrio pueda llevar su inventario 
 - Comprobante interno imprimible (no es una boleta tributaria).
 - Retiros e ingresos de efectivo durante el turno.
 - Ventas del turno y cierre de turno con conteo de efectivo y diferencia.
+- Operaciones que requieren la aprobación del administrador: quitar productos o vaciar el carro, descuentos en pesos sobre un producto, cambio de precio en la venta y anulación de ventas del turno. La caja espera la respuesta en tiempo real.
 
 **Pendiente (hoja de ruta)**
-- Autorizaciones del administrador (quitar producto, descuento, cambio de precio y anular venta).
 - Dashboard completo con ventas e historial.
 - Importación del inventario desde CSV.
 - Modo sin conexión (la versión actual requiere Internet).
@@ -127,7 +128,7 @@ Todo lo que pertenece a un local cuelga de `locales/{localId}`, y las reglas imp
 | `locales/{id}/movimientos` | Cada cambio de stock |
 | `locales/{id}/movimientosEfectivo` | Retiros e ingresos de efectivo |
 | `locales/{id}/actividad` | Registro de acciones (notificaciones), con borrado automático a los 30 días |
-| `locales/{id}/autorizaciones` | Solicitudes de la caja al administrador (en construcción) |
+| `locales/{id}/autorizaciones` | Solicitudes de la caja al administrador y su respuesta (cada aprobación vale 10 minutos) |
 
 Los montos son **pesos chilenos enteros** y los precios **incluyen IVA** (el IVA se extrae del total).
 
@@ -137,6 +138,7 @@ Los montos son **pesos chilenos enteros** y los precios **incluyen IVA** (el IVA
 - Los administradores y los locales **no se crean desde la aplicación**: los da de alta el dueño del producto (ver más abajo).
 - El administrador solo puede crear cuentas de caja de su propio local. Las cajas y los empleados no se eliminan, solo se desactivan.
 - Las ventas no se editan ni se borran. El stock solo baja junto con una venta registrada en el mismo lote.
+- Anular una venta exige una autorización aprobada, vigente (10 minutos) y que la venta sea del turno abierto. Quitar productos, descuentos y cambios de precio los exige la aplicación y quedan registrados con sus autorizaciones en la venta.
 - La clave de API de una app web de Firebase no es un secreto, pero conviene restringirla por dominio antes de publicar.
 - Nunca subir `.env.local` al repositorio.
 
@@ -184,4 +186,6 @@ firebase deploy --only hosting,firestore:rules,firestore:indexes
 - Una rama por etapa de trabajo (`feature/…`) y `main` siempre funcionando.
 - Cada decisión nueva se registra en una bitácora.
 
+## Licencia
 
+Todos los derechos reservados. Software propietario en desarrollo; no se concede licencia de uso ni de distribución.

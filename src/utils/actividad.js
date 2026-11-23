@@ -34,6 +34,9 @@ export const RUTA_POR_TIPO = {
   empleado_desactivado: 'admin-empleados',
   empleado_activado: 'admin-empleados',
   pin_cambiado: 'admin-empleados',
+  autorizacion_solicitada: 'admin-autorizaciones',
+  autorizacion_aprobada: 'admin-autorizaciones',
+  autorizacion_rechazada: 'admin-autorizaciones',
 }
 
 // Tipos que se destacan como alerta; el resto es informativo.

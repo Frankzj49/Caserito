@@ -1,12 +1,15 @@
 import { describe, expect, it } from 'vitest'
 import {
   agregarAlCarro,
+  aplicarDescuento,
   cambiarCantidad,
+  cambiarPrecioLinea,
   efectivoEsperado,
   numeroDeVenta,
   quitarDelCarro,
   resumenDeMovimientos,
   resumenDeVentas,
+  subtotalDeLinea,
   totalesDeCarro,
   vueltoDe,
 } from '../../src/utils/venta'
@@ -37,6 +40,13 @@ describe('Carro y totales', () => {
     agregarAlCarro(carro, bebida)
     expect(carro).toHaveLength(1)
     expect(carro[0].cantidad).toBe(2)
+  })
+
+  it('guarda el precio original y parte sin descuento', () => {
+    const carro = []
+    agregarAlCarro(carro, bebida)
+    expect(carro[0].precioOriginal).toBe(1800)
+    expect(carro[0].descuento).toBe(0)
   })
 
   it('el cambio manual de cantidad respeta el mínimo de 1 y queda registrado', () => {
@@ -74,6 +84,67 @@ describe('Carro y totales', () => {
   })
 })
 
+describe('Descuento en pesos sobre un producto', () => {
+  it('descuenta de la línea y baja el total', () => {
+    const carro = []
+    agregarAlCarro(carro, bebida, 2) // 3.600
+    expect(aplicarDescuento(carro, 'p1', 600)).toBe(true)
+    expect(subtotalDeLinea(carro[0])).toBe(3000)
+    expect(totalesDeCarro(carro).total).toBe(3000)
+  })
+
+  it('rechaza descuentos en cero, negativos, decimales o mayores que la línea', () => {
+    const carro = []
+    agregarAlCarro(carro, bebida, 1) // 1.800
+    expect(aplicarDescuento(carro, 'p1', 0)).toBe(false)
+    expect(aplicarDescuento(carro, 'p1', -100)).toBe(false)
+    expect(aplicarDescuento(carro, 'p1', 99.5)).toBe(false)
+    expect(aplicarDescuento(carro, 'p1', 1801)).toBe(false)
+    expect(aplicarDescuento(carro, 'p1', 1800)).toBe(true)
+    expect(aplicarDescuento(carro, 'otro', 100)).toBe(false)
+  })
+
+  it('al bajar la cantidad, el descuento no puede quedar mayor que la línea', () => {
+    const carro = []
+    const cambios = []
+    agregarAlCarro(carro, bebida, 3) // 5.400
+    aplicarDescuento(carro, 'p1', 4000)
+    cambiarCantidad(carro, 'p1', 1, cambios) // ahora la línea vale 1.800
+    expect(carro[0].descuento).toBe(1800)
+    expect(subtotalDeLinea(carro[0])).toBe(0)
+  })
+})
+
+describe('Cambio de precio en la venta', () => {
+  it('usa el nuevo precio pero recuerda el original', () => {
+    const carro = []
+    agregarAlCarro(carro, bebida, 2)
+    expect(cambiarPrecioLinea(carro, 'p1', 1500)).toBe(true)
+    expect(carro[0].precio).toBe(1500)
+    expect(carro[0].precioOriginal).toBe(1800)
+    expect(totalesDeCarro(carro).total).toBe(3000)
+  })
+
+  it('rechaza precios inválidos o iguales al actual', () => {
+    const carro = []
+    agregarAlCarro(carro, bebida, 1)
+    expect(cambiarPrecioLinea(carro, 'p1', 0)).toBe(false)
+    expect(cambiarPrecioLinea(carro, 'p1', -5)).toBe(false)
+    expect(cambiarPrecioLinea(carro, 'p1', 10.5)).toBe(false)
+    expect(cambiarPrecioLinea(carro, 'p1', 1800)).toBe(false)
+    expect(cambiarPrecioLinea(carro, 'p1', 100_000_000)).toBe(false)
+    expect(cambiarPrecioLinea(carro, 'otro', 500)).toBe(false)
+  })
+
+  it('un precio menor ajusta el descuento para que no supere la línea', () => {
+    const carro = []
+    agregarAlCarro(carro, bebida, 1)
+    aplicarDescuento(carro, 'p1', 1500)
+    cambiarPrecioLinea(carro, 'p1', 1000)
+    expect(carro[0].descuento).toBe(1000)
+  })
+})
+
 describe('Efectivo del turno', () => {
   const ventas = [
     { estado: 'completada', metodoPago: 'efectivo', total: 4500 },
@@ -102,6 +173,14 @@ describe('Efectivo del turno', () => {
       { tipo: 'ingreso', monto: 5000 },
     ])
     expect(efectivoEsperado(30000, rv, rm)).toBe(30000 + 6000 + 5000 - 20000)
+  })
+
+  it('una venta anulada deja de contar en el efectivo esperado', () => {
+    const antes = resumenDeVentas([{ estado: 'completada', metodoPago: 'efectivo', total: 4500 }])
+    const despues = resumenDeVentas([{ estado: 'anulada', metodoPago: 'efectivo', total: 4500 }])
+    const vacio = resumenDeMovimientos([])
+    expect(efectivoEsperado(10000, antes, vacio)).toBe(14500)
+    expect(efectivoEsperado(10000, despues, vacio)).toBe(10000)
   })
 
   it('sin ventas ni movimientos, lo esperado es el monto inicial', () => {

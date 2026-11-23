@@ -27,6 +27,10 @@ import EfectivoModal from '../components/EfectivoModal.vue'
 import PinPad from '../components/PinPad.vue'
 import PuntoDeVenta from '../components/PuntoDeVenta.vue'
 import VentasTurnoModal from '../components/VentasTurnoModal.vue'
+import PedirAutorizacionModal from '../components/PedirAutorizacionModal.vue'
+import SolicitudModal from '../components/SolicitudModal.vue'
+import { useAutorizacion } from '../composables/useAutorizacion'
+import { registrarAnulacion } from '../utils/anulacion'
 
 const auth = useAuthStore()
 const router = useRouter()
@@ -44,6 +48,13 @@ const mensaje = ref('')
 const abriendo = ref(false)
 const lineasEnCarro = ref(0)
 const avisoCarro = ref('')
+const avisoAccion = ref('')
+const anularVenta = ref(null) // venta para la que se está pidiendo la anulación
+const {
+  solicitud: solicitudAnulacion,
+  pedir: pedirAutorizacion,
+  cancelar: cancelarAnulacion,
+} = useAutorizacion()
 const enLinea = ref(navigator.onLine)
 
 const { items: empleados } = useColeccion('empleados')
@@ -238,6 +249,61 @@ watch(lineasEnCarro, (n) => {
   if (n === 0) avisoCarro.value = ''
 })
 
+// Anular una venta del turno: se pide la autorización y, si se aprueba, se anula en un solo lote.
+function pedirAnulacion(venta) {
+  avisoAccion.value = ''
+  modal.value = null
+  if (!enLinea.value) {
+    avisoAccion.value = 'Sin conexión a Internet: no se puede pedir la autorización.'
+    return
+  }
+  anularVenta.value = venta
+}
+
+async function enviarAnulacion({ motivo }) {
+  const venta = anularVenta.value
+  anularVenta.value = null
+  if (!venta || !empleado.value) return
+
+  try {
+    const r = await pedirAutorizacion({
+      perfil: auth.perfil,
+      caja: caja.value,
+      empleado: empleado.value,
+      tipo: 'anular_venta',
+      motivo,
+      ventaId: venta.id,
+      detalle: {
+        texto: `Anular la venta ${venta.numero} por ${formatoCLP(venta.total)} (${venta.metodoPago === 'efectivo' ? 'efectivo' : 'tarjeta'})`,
+        numero: venta.numero,
+        total: venta.total,
+      },
+      titulo: `Anular la venta ${venta.numero}`,
+      descripcion: `Total ${formatoCLP(venta.total)}. Motivo: ${motivo}`,
+    })
+
+    if (r.estado === 'aprobada') {
+      await registrarAnulacion({
+        perfil: auth.perfil,
+        caja: caja.value,
+        empleado: empleado.value,
+        venta,
+        autorizacionId: r.id,
+        motivo,
+      })
+      avisoAccion.value = `La venta ${venta.numero} quedó anulada.`
+    } else if (r.estado === 'rechazada') {
+      avisoAccion.value = 'El administrador rechazó la anulación.'
+    } else if (r.estado === 'vencida') {
+      avisoAccion.value = 'La solicitud venció sin respuesta. Puedes pedirla de nuevo.'
+    } else if (r.estado === 'error') {
+      avisoAccion.value = 'No se pudo seguir la solicitud. Revisa la conexión.'
+    }
+  } catch {
+    avisoAccion.value = 'No se pudo completar la anulación. Revisa la conexión e inténtalo de nuevo.'
+  }
+}
+
 async function salir() {
   await auth.cerrarSesion()
   router.replace('/login')
@@ -271,6 +337,7 @@ async function salir() {
     <main class="contenido-caja">
       <p v-if="mensaje" class="error" role="alert">{{ mensaje }}</p>
       <p v-if="avisoCarro" class="aviso-caja" role="status">{{ avisoCarro }}</p>
+      <p v-if="avisoAccion" class="aviso-caja" role="status">{{ avisoAccion }}</p>
       <p v-if="cargando">Cargando…</p>
 
       <p v-else-if="caja.activa === false" class="error" role="alert">
@@ -337,6 +404,7 @@ async function salir() {
       v-if="modal?.tipo === 'ventas'"
       :ventas="ventasTurno"
       @ver="(v) => (modal = { tipo: 'comprobante', venta: v })"
+      @anular="pedirAnulacion"
       @cerrar="modal = null"
     />
 
@@ -345,6 +413,21 @@ async function salir() {
       :venta="modal.venta"
       :nombre-local="nombreLocal"
       @cerrar="modal = null"
+    />
+
+    <PedirAutorizacionModal
+      v-if="anularVenta"
+      :titulo="`Anular la venta ${anularVenta.numero}`"
+      :descripcion="`Total ${formatoCLP(anularVenta.total)}. Se devolverá el stock de los productos.`"
+      @enviar="enviarAnulacion"
+      @cerrar="anularVenta = null"
+    />
+
+    <SolicitudModal
+      v-if="solicitudAnulacion"
+      :titulo="solicitudAnulacion.titulo"
+      :descripcion="solicitudAnulacion.descripcion"
+      @cancelar="cancelarAnulacion"
     />
   </div>
 </template>

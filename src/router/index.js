@@ -48,6 +48,11 @@ const router = createRouter({
           name: 'admin-empleados',
           component: () => import('../views/admin/EmpleadosView.vue'),
         },
+        {
+          path: 'autorizaciones',
+          name: 'admin-autorizaciones',
+          component: () => import('../views/admin/AutorizacionesView.vue'),
+        },
       ],
     },
     {

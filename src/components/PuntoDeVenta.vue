@@ -1,16 +1,23 @@
 <script setup>
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useAuthStore } from '../stores/auth'
+import { useAutorizacion } from '../composables/useAutorizacion'
 import { formatoCLP } from '../utils/formato'
 import { registrarVenta } from '../utils/registrarVenta'
 import {
   MAX_LINEAS,
+  MAX_PRECIO,
   agregarAlCarro,
+  aplicarDescuento,
   cambiarCantidad,
+  cambiarPrecioLinea,
   quitarDelCarro,
+  subtotalDeLinea,
   totalesDeCarro,
 } from '../utils/venta'
 import CobroModal from './CobroModal.vue'
+import PedirAutorizacionModal from './PedirAutorizacionModal.vue'
+import SolicitudModal from './SolicitudModal.vue'
 
 const props = defineProps({
   caja: { type: Object, required: true },
@@ -22,13 +29,16 @@ const props = defineProps({
 const emit = defineEmits(['vendido', 'carro'])
 
 const auth = useAuthStore()
+const { solicitud, pedir, cancelar } = useAutorizacion()
 
 const entrada = ref(null)
 const buscar = ref('')
 const aviso = ref('')
 const carro = ref([])
 const cambios = ref([]) // cambios manuales de cantidad
-const quitados = ref([]) // productos quitados antes de cobrar
+const quitados = ref([]) // productos quitados (con autorización)
+const autorizacionesUsadas = ref([]) // [{ id, tipo }] aprobadas que se usaron en esta venta
+const formulario = ref(null) // { tipo: 'quitar' | 'vaciar' | 'descuento' | 'precio', productoId }
 const cobrando = ref(false)
 const procesando = ref(false)
 const errorCobro = ref('')
@@ -60,7 +70,14 @@ onMounted(enfocar)
 
 // La vista de caja necesita saber si hay una venta en curso (no se puede cambiar de
 // empleado ni cerrar el turno a mitad de una venta).
-watch(() => carro.value.length, (n) => emit('carro', n), { immediate: true })
+watch(
+  () => carro.value.length,
+  (n) => {
+    emit('carro', n)
+    if (n === 0) autorizacionesUsadas.value = []
+  },
+  { immediate: true },
+)
 onUnmounted(() => emit('carro', 0))
 
 function agregar(p) {
@@ -99,18 +116,142 @@ function sumar(linea, delta) {
   cambiarCantidad(carro.value, linea.productoId, linea.cantidad + delta, cambios.value)
 }
 
-// Aquí la autorización del administrador se conectará en la etapa de autorizaciones.
-function quitar(linea) {
-  quitarDelCarro(carro.value, linea.productoId, quitados.value)
-  enfocar()
+// ---------- Operaciones que requieren la autorización del administrador ----------
+const lineaDe = (f) => carro.value.find((l) => l.productoId === f?.productoId) ?? null
+
+function configuracion(f) {
+  const l = lineaDe(f)
+  switch (f.tipo) {
+    case 'quitar':
+      return {
+        titulo: `Quitar «${l.nombre}»`,
+        descripcion: `Se quitarán ${l.cantidad} unidad(es) de este producto del carro.`,
+        motivoObligatorio: false,
+      }
+    case 'vaciar':
+      return {
+        titulo: 'Vaciar el carro',
+        descripcion: `Se quitarán ${carro.value.length} producto(s) del carro.`,
+        motivoObligatorio: false,
+      }
+    case 'descuento':
+      return {
+        titulo: `Descuento en «${l.nombre}»`,
+        descripcion: `Línea actual: ${l.cantidad} × ${formatoCLP(l.precio)} = ${formatoCLP(l.precio * l.cantidad)}.`,
+        etiquetaMonto: 'Descuento en pesos',
+        maxMonto: l.precio * l.cantidad,
+        motivoObligatorio: true,
+      }
+    default:
+      return {
+        titulo: `Cambiar el precio de «${l.nombre}»`,
+        descripcion: `Precio actual: ${formatoCLP(l.precio)} por unidad.`,
+        etiquetaMonto: 'Nuevo precio por unidad',
+        maxMonto: MAX_PRECIO,
+        valorInicial: l.precio,
+        motivoObligatorio: true,
+      }
+  }
 }
 
-function vaciar() {
-  for (const l of [...carro.value]) quitarDelCarro(carro.value, l.productoId, quitados.value)
+function configuracionSegura(f) {
+  // 'vaciar' no depende de una línea; los demás sí
+  if (f.tipo !== 'vaciar' && !lineaDe(f)) return null
+  return configuracion(f)
+}
+
+const formularioConfig = computed(() => (formulario.value ? configuracionSegura(formulario.value) : null))
+
+// Qué se le muestra al administrador y qué se aplica si lo aprueba.
+function armarSolicitud(f, monto) {
+  const l = lineaDe(f)
+  if (f.tipo === 'quitar') {
+    return {
+      tipo: 'quitar_item',
+      texto: `Quitar del carro: ${l.nombre} × ${l.cantidad}`,
+      items: [{ nombre: l.nombre, cantidad: l.cantidad, precio: l.precio }],
+    }
+  }
+  if (f.tipo === 'vaciar') {
+    return {
+      tipo: 'quitar_item',
+      texto: `Vaciar el carro (${carro.value.length} producto(s), ${formatoCLP(totales.value.total)})`,
+      items: carro.value.map((x) => ({ nombre: x.nombre, cantidad: x.cantidad, precio: x.precio })),
+    }
+  }
+  if (f.tipo === 'descuento') {
+    return {
+      tipo: 'descuento',
+      texto: `Descuento de ${formatoCLP(monto)} en ${l.nombre} (${l.cantidad} × ${formatoCLP(l.precio)})`,
+      productoId: l.productoId,
+      nombre: l.nombre,
+      monto,
+    }
+  }
+  return {
+    tipo: 'cambio_precio',
+    texto: `Cambio de precio de ${l.nombre}: ${formatoCLP(l.precio)} → ${formatoCLP(monto)}`,
+    productoId: l.productoId,
+    nombre: l.nombre,
+    de: l.precio,
+    a: monto,
+  }
+}
+
+function aplicar(f, monto) {
+  if (f.tipo === 'quitar') quitarDelCarro(carro.value, f.productoId, quitados.value)
+  else if (f.tipo === 'vaciar') {
+    for (const l of [...carro.value]) quitarDelCarro(carro.value, l.productoId, quitados.value)
+  } else if (f.tipo === 'descuento') aplicarDescuento(carro.value, f.productoId, monto)
+  else cambiarPrecioLinea(carro.value, f.productoId, monto)
+}
+
+function abrirFormulario(tipo, linea = null) {
   aviso.value = ''
+  if (!props.enLinea) {
+    aviso.value = 'Sin conexión a Internet: no se puede pedir la autorización.'
+    return
+  }
+  formulario.value = { tipo, productoId: linea?.productoId ?? null }
+}
+
+async function enviarSolicitud({ monto, motivo }) {
+  const f = formulario.value
+  const cfg = configuracionSegura(f)
+  formulario.value = null
+  aviso.value = ''
+  if (!cfg) return
+
+  const { tipo, ...detalle } = armarSolicitud(f, monto)
+  try {
+    const r = await pedir({
+      perfil: auth.perfil,
+      caja: props.caja,
+      empleado: props.empleado,
+      tipo,
+      motivo,
+      detalle,
+      titulo: cfg.titulo,
+      descripcion: detalle.texto,
+    })
+    if (r.estado === 'aprobada') {
+      aplicar(f, monto)
+      autorizacionesUsadas.value.push({ id: r.id, tipo })
+      aviso.value = 'El administrador aprobó la solicitud.'
+    } else if (r.estado === 'rechazada') {
+      aviso.value = 'El administrador rechazó la solicitud.'
+    } else if (r.estado === 'vencida') {
+      aviso.value = 'La solicitud venció sin respuesta. Puedes pedirla de nuevo.'
+    } else if (r.estado === 'error') {
+      aviso.value = 'No se pudo seguir la solicitud. Revisa la conexión.'
+    }
+  } catch {
+    aviso.value = 'No se pudo enviar la solicitud. Revisa la conexión e inténtalo de nuevo.'
+  }
   enfocar()
 }
 
+// ---------- Cobro ----------
 function abrirCobro() {
   errorCobro.value = ''
   if (!carro.value.length) return
@@ -125,6 +266,7 @@ function terminarVenta(venta) {
   carro.value = []
   cambios.value = []
   quitados.value = []
+  autorizacionesUsadas.value = []
   buscar.value = ''
   aviso.value = ''
   cobrando.value = false
@@ -152,6 +294,7 @@ async function confirmarCobro({ metodo, recibido }) {
     carro: carro.value,
     cambios: cambios.value,
     quitados: quitados.value,
+    autorizaciones: autorizacionesUsadas.value,
     metodo,
     recibido,
     productosPorId: porId.value,
@@ -222,24 +365,36 @@ async function confirmarCobro({ metodo, recibido }) {
 
       <ul v-else class="lineas">
         <li v-for="l in carro" :key="l.productoId" class="linea">
-          <div class="linea__nombre">
-            <strong>{{ l.nombre }}</strong>
-            <small class="suave">{{ formatoCLP(l.precio) }} c/u</small>
+          <div class="linea__fila">
+            <div class="linea__nombre">
+              <strong>{{ l.nombre }}</strong>
+              <small class="suave">
+                {{ formatoCLP(l.precio) }} c/u
+                <template v-if="l.precio !== l.precioOriginal"> (antes {{ formatoCLP(l.precioOriginal) }})</template>
+              </small>
+            </div>
+            <div class="linea__cantidad">
+              <button type="button" class="secundario chico" aria-label="Menos" @click="sumar(l, -1)">−</button>
+              <input
+                :value="l.cantidad"
+                type="number"
+                min="1"
+                step="1"
+                aria-label="Cantidad"
+                @change="cantidadManual(l, $event)"
+              />
+              <button type="button" class="secundario chico" aria-label="Más" @click="sumar(l, 1)">+</button>
+            </div>
+            <div class="linea__subtotal">{{ formatoCLP(subtotalDeLinea(l)) }}</div>
+            <button type="button" class="secundario chico" aria-label="Quitar" @click="abrirFormulario('quitar', l)">
+              ✕
+            </button>
           </div>
-          <div class="linea__cantidad">
-            <button type="button" class="secundario chico" aria-label="Menos" @click="sumar(l, -1)">−</button>
-            <input
-              :value="l.cantidad"
-              type="number"
-              min="1"
-              step="1"
-              aria-label="Cantidad"
-              @change="cantidadManual(l, $event)"
-            />
-            <button type="button" class="secundario chico" aria-label="Más" @click="sumar(l, 1)">+</button>
+          <div class="linea__extra">
+            <small v-if="l.descuento" class="descuento">Descuento −{{ formatoCLP(l.descuento) }}</small>
+            <button type="button" class="enlace" @click="abrirFormulario('descuento', l)">Descuento</button>
+            <button type="button" class="enlace" @click="abrirFormulario('precio', l)">Cambiar precio</button>
           </div>
-          <div class="linea__subtotal">{{ formatoCLP(l.precio * l.cantidad) }}</div>
-          <button type="button" class="secundario chico" aria-label="Quitar" @click="quitar(l)">✕</button>
         </li>
       </ul>
 
@@ -254,7 +409,12 @@ async function confirmarCobro({ metodo, recibido }) {
       </p>
 
       <div class="acciones">
-        <button type="button" class="secundario" :disabled="!carro.length || procesando" @click="vaciar">
+        <button
+          type="button"
+          class="secundario"
+          :disabled="!carro.length || procesando"
+          @click="abrirFormulario('vaciar')"
+        >
           Vaciar
         </button>
         <button type="button" class="grande" :disabled="!carro.length || pendienteConfirmacion" @click="abrirCobro">
@@ -262,6 +422,20 @@ async function confirmarCobro({ metodo, recibido }) {
         </button>
       </div>
     </section>
+
+    <PedirAutorizacionModal
+      v-if="formulario && formularioConfig"
+      v-bind="formularioConfig"
+      @enviar="enviarSolicitud"
+      @cerrar="formulario = null"
+    />
+
+    <SolicitudModal
+      v-if="solicitud"
+      :titulo="solicitud.titulo"
+      :descripcion="solicitud.descripcion"
+      @cancelar="cancelar"
+    />
 
     <CobroModal
       v-if="cobrando"

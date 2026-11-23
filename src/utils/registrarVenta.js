@@ -2,7 +2,7 @@ import { collection, doc, increment, serverTimestamp, writeBatch } from 'firebas
 import { db } from '../firebase'
 import { registrarActividad } from './actividad'
 import { formatoCLP } from './formato'
-import { numeroDeVenta, totalesDeCarro } from './venta'
+import { numeroDeVenta, subtotalDeLinea, totalesDeCarro } from './venta'
 
 // Registra una venta como lo exigen las reglas de seguridad: en UN solo lote atómico se
 // crea la venta, avanza el contador de la caja, baja el stock y quedan los movimientos
@@ -15,6 +15,7 @@ export async function registrarVenta({
   carro,
   cambios,
   quitados,
+  autorizaciones = [], // [{ id, tipo }] aprobadas que se usaron en esta venta
   metodo, // 'efectivo' | 'tarjeta'
   recibido, // efectivo recibido (solo en efectivo)
   productosPorId, // Map id -> producto (para detectar stock bajo o sin registro)
@@ -49,10 +50,13 @@ export async function registrarVenta({
       codigo: l.codigo ?? null,
       cantidad: l.cantidad,
       precio: l.precio,
-      subtotal: l.precio * l.cantidad,
+      precioOriginal: l.precioOriginal ?? l.precio,
+      descuento: l.descuento ?? 0,
+      subtotal: subtotalDeLinea(l),
     })),
     cambiosCantidad: cambios,
     productosQuitados: quitados,
+    autorizaciones,
     createdAt: serverTimestamp(),
   }
 

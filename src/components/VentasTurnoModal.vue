@@ -6,7 +6,7 @@ import { horaCorta, msDe } from '../utils/fechas'
 const props = defineProps({
   ventas: { type: Array, required: true },
 })
-const emit = defineEmits(['ver', 'cerrar'])
+const emit = defineEmits(['ver', 'anular', 'cerrar'])
 
 const ordenadas = computed(() =>
   [...props.ventas].sort((a, b) => msDe(b.createdAt) - msDe(a.createdAt)),
@@ -21,15 +21,23 @@ const ordenadas = computed(() =>
       <div v-else class="desplazable">
         <table class="tabla">
           <thead>
-            <tr><th>N°</th><th>Hora</th><th>Pago</th><th>Total</th><th></th></tr>
+            <tr><th>N°</th><th>Hora</th><th>Pago</th><th>Total</th><th>Acciones</th></tr>
           </thead>
           <tbody>
-            <tr v-for="v in ordenadas" :key="v.id">
-              <td>{{ v.numero }}</td>
+            <tr v-for="v in ordenadas" :key="v.id" :class="{ inactivo: v.estado === 'anulada' }">
+              <td>
+                {{ v.numero }}
+                <span v-if="v.estado === 'anulada'" class="insignia off">Anulada</span>
+              </td>
               <td>{{ horaCorta(msDe(v.createdAt)) }}</td>
               <td>{{ v.metodoPago === 'efectivo' ? 'Efectivo' : 'Tarjeta' }}</td>
-              <td>{{ formatoCLP(v.total) }}</td>
-              <td><button class="secundario chico" @click="emit('ver', v)">Ver</button></td>
+              <td :class="{ tachado: v.estado === 'anulada' }">{{ formatoCLP(v.total) }}</td>
+              <td class="acciones-fila">
+                <button class="secundario chico" @click="emit('ver', v)">Ver</button>
+                <button v-if="v.estado === 'completada'" class="secundario chico" @click="emit('anular', v)">
+                  Anular
+                </button>
+              </td>
             </tr>
           </tbody>
         </table>
