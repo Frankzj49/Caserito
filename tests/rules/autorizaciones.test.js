@@ -201,3 +201,52 @@ describe('Respuesta del administrador', () => {
     )
   })
 })
+
+describe('Cancelación de la caja', () => {
+  const ruta = 'locales/L1/autorizaciones/s1'
+  const cancelacion = (extra = {}) => ({ estado: 'cancelada', canceladoEn: serverTimestamp(), ...extra })
+  const respuesta = (estado) => ({
+    estado, resueltoPor: 'admin1', resueltoPorNombre: 'Admin L1', resueltoEn: serverTimestamp(),
+  })
+
+  beforeEach(async () => {
+    await setDoc(doc(como('caja1'), ruta), {
+      tipo: 'anular_venta', cajaId: 'c1', ventaId: 'v1', estado: 'pendiente', motivo: 'x',
+      detalle: { texto: 't' }, createdAt: serverTimestamp(),
+    })
+  })
+
+  it('la caja cancela su propia solicitud pendiente', async () => {
+    await assertSucceeds(updateDoc(doc(como('caja1'), ruta), cancelacion()))
+  })
+
+  it('otra caja no puede cancelarla, y el administrador responde pero no cancela', async () => {
+    await assertFails(updateDoc(doc(como('caja1b'), ruta), cancelacion()))
+    await assertFails(updateDoc(doc(como('admin1'), ruta), cancelacion()))
+  })
+
+  it('al cancelar no se puede cambiar nada más ni inventar la hora', async () => {
+    await assertFails(updateDoc(doc(como('caja1'), ruta), cancelacion({ motivo: 'otro' })))
+    await assertFails(updateDoc(doc(como('caja1'), ruta), cancelacion({ ventaId: 'v2' })))
+    await assertFails(updateDoc(doc(como('caja1'), ruta), cancelacion({ resueltoPor: 'admin1' })))
+    await assertFails(updateDoc(doc(como('caja1'), ruta), cancelacion({ canceladoEn: haceMinutos(5) })))
+    await assertFails(updateDoc(doc(como('caja1'), ruta), { estado: 'cancelada' }))
+  })
+
+  it('una solicitud ya respondida no se puede cancelar', async () => {
+    await updateDoc(doc(como('admin1'), ruta), respuesta('aprobada'))
+    await assertFails(updateDoc(doc(como('caja1'), ruta), cancelacion()))
+  })
+
+  it('una solicitud cancelada no se puede aprobar, rechazar ni reabrir', async () => {
+    await updateDoc(doc(como('caja1'), ruta), cancelacion())
+    await assertFails(updateDoc(doc(como('admin1'), ruta), respuesta('aprobada')))
+    await assertFails(updateDoc(doc(como('admin1'), ruta), respuesta('rechazada')))
+    await assertFails(updateDoc(doc(como('caja1'), ruta), { estado: 'pendiente' }))
+  })
+
+  it('una solicitud cancelada no sirve para anular la venta', async () => {
+    await updateDoc(doc(como('caja1'), ruta), cancelacion())
+    await assertFails(anular(como('caja1'), 's1'))
+  })
+})

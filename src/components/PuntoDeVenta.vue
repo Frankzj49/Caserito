@@ -276,6 +276,12 @@ async function enviarSolicitud({ monto, motivo }) {
   enfocar()
 }
 
+async function cancelarSolicitud() {
+  if (!(await cancelar())) {
+    aviso.value = 'La solicitud no se pudo cancelar (quizás ya la habían respondido). El carro no cambió.'
+  }
+}
+
 // ---------- Cobro ----------
 function abrirCobro() {
   errorCobro.value = ''
@@ -459,7 +465,7 @@ async function confirmarCobro({ metodo, recibido }) {
       v-if="solicitud"
       :titulo="solicitud.titulo"
       :descripcion="solicitud.descripcion"
-      @cancelar="cancelar"
+      @cancelar="cancelarSolicitud"
     />
 
     <CobroModal

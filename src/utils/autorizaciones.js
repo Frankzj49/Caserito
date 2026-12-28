@@ -52,3 +52,22 @@ export async function solicitarAutorizacion({
   await lote.commit()
   return ref.id
 }
+
+// La caja cancela su solicitud para que el administrador ya no pueda aprobarla.
+// Las reglas lo rechazan si el administrador respondió antes.
+export async function cancelarAutorizacion({ perfil, caja, empleado, id, texto }) {
+  const lote = writeBatch(db)
+  lote.update(doc(db, 'locales', perfil.localId, 'autorizaciones', id), {
+    estado: 'cancelada',
+    canceladoEn: serverTimestamp(),
+  })
+  registrarActividad(lote, perfil, {
+    tipo: 'autorizacion_cancelada',
+    categoria: 'autorizaciones',
+    mensaje: `Cancelada por la caja (${caja.nombre}): ${texto}`,
+    entidadId: id,
+    cajaId: caja.id,
+    empleadoNombre: empleado.nombre,
+  })
+  await lote.commit()
+}

@@ -86,7 +86,7 @@ Dos roles: **`admin`** (correo y contraseña reales) y **`caja`** (una cuenta de
 - **Turno:** apertura con efectivo inicial y PIN; cierre con conteo. Efectivo esperado = inicial + ventas en efectivo + ingresos − retiros (anuladas excluidas). La diferencia se registra y avisa, no bloquea el cierre.
 - **Número de venta por caja** (`C1-0001`).
 - **Comprobante interno**, no boleta tributaria (la boleta la emite la máquina de tarjetas). No usar la palabra "boleta" en la interfaz.
-- **Autorizaciones del administrador** (aprobación remota en tiempo real): quitar producto/vaciar carro, descuento en pesos sobre un producto, cambio de precio en la venta, anular venta. Cada aprobación vale **10 minutos**. Solo se anulan ventas del **turno actual**. Cambiar cantidad es libre (mínimo 1) y queda registrado, pero **quita el descuento de esa línea** (también al volver a escanear el producto): se aprobó para otra cantidad y hay que pedirlo de nuevo. Al vaciarse el carro empieza una venta nueva: no arrastra cambios, productos quitados ni autorizaciones.
+- **Autorizaciones del administrador** (aprobación remota en tiempo real): quitar producto/vaciar carro, descuento en pesos sobre un producto, cambio de precio en la venta, anular venta. Cada aprobación vale **10 minutos**. Solo se anulan ventas del **turno actual**. Cambiar cantidad es libre (mínimo 1) y queda registrado, pero **quita el descuento de esa línea** (también al volver a escanear el producto): se aprobó para otra cantidad y hay que pedirlo de nuevo. Al vaciarse el carro empieza una venta nueva: no arrastra cambios, productos quitados ni autorizaciones. La caja puede **cancelar** su solicitud mientras esté pendiente (el administrador ya no podrá aprobarla). Si se recarga la caja mientras espera una **anulación**, la espera se retoma sin reiniciar los 10 minutos; las solicitudes del carro no se retoman, porque el carro se pierde al recargar.
 - **Sin modo sin conexión** en la primera versión.
 - La caja solo ve el inventario; solo el administrador crea cuentas de caja y empleados. Altas de locales y administradores no se hacen desde la app.
 
@@ -94,7 +94,7 @@ Dos roles: **`admin`** (correo y contraseña reales) y **`caja`** (una cuenta de
 
 - **Las reglas de Firestore son la seguridad real**; las guardas del router solo guían la interfaz. Todo cambio de reglas lleva pruebas nuevas en `tests/rules/`. No aflojar una regla "para que funcione".
 - **Venta = un solo lote atómico** (`utils/registrarVenta.js`): venta + `secuenciaVenta` +1 + stock con `increment(-n)` y `ultimaVentaId` + movimientos + actividad. Las reglas exigen ese conjunto; si cambias algo, ajusta reglas y pruebas juntas. Probado hasta 40 líneas por venta.
-- **Anulación** (`utils/anulacion.js`): lote que marca la venta anulada y devuelve el stock; exige autorización aprobada de esa venta y caja, vigente (10 min) y turno abierto.
+- **Anulación** (`utils/anulacion.js`): lote que marca la venta anulada y devuelve el stock; exige autorización aprobada de esa venta y caja, vigente (10 min) y turno abierto. El id de la solicitud en curso se recuerda en `localStorage` (por turno) para retomarla en `CajaView.vue`.
 - Horas con `serverTimestamp()`. Toda acción importante registra actividad con `registrarActividad` **en el mismo lote**.
 - Limitaciones aceptadas: las reglas no verifican la cantidad exacta descontada; descuentos, cambios de precio y quitar productos los exige la app (quedan auditados en la venta); el hash del PIN es legible por la caja; el bloqueo por intentos de PIN vive en la pantalla.
 
@@ -110,7 +110,7 @@ Dos roles: **`admin`** (correo y contraseña reales) y **`caja`** (una cuenta de
 
 ## Verificación antes de dar algo por terminado
 
-1. `npm run test:unit` y, con emuladores encendidos, `npm run test:rules` (hoy 113 pruebas de reglas y 27 unitarias; deben pasar todas).
+1. `npm run test:unit` y, con emuladores encendidos, `npm run test:rules` (hoy 119 pruebas de reglas y 27 unitarias; deben pasar todas).
 2. `npm run build` sin errores.
 3. Probar el flujo en el navegador con `npm run seed` (admin en ventana normal, caja en incógnito: comparten sesión).
 4. Las líneas `PERMISSION_DENIED` en la salida de las pruebas de reglas son **normales** (pruebas de "no debe poder"); importa el resumen final.
@@ -118,7 +118,7 @@ Dos roles: **`admin`** (correo y contraseña reales) y **`caja`** (una cuenta de
 
 ## Estado y hoja de ruta
 
-**Hecho:** login con roles; panel admin (resumen, productos con ajuste de stock, categorías, proveedores, cajas, empleados, notificaciones, autorizaciones); pantalla de caja (PIN, turno, venta, cobro, comprobante, retiros e ingresos, cierre, descuentos, cambio de precio, anulación). La etapa de autorizaciones aún debe probarse con dos ventanas.
+**Hecho:** login con roles; panel admin (resumen, productos con ajuste de stock, categorías, proveedores, cajas, empleados, notificaciones, autorizaciones); pantalla de caja (PIN, turno, venta, cobro, comprobante, retiros e ingresos, cierre, descuentos, cambio de precio, anulación). La etapa de autorizaciones se probó con dos ventanas (navegador automatizado y emuladores).
 
 **Pendiente:** dashboard completo (ventas del día, gráficos de 7 días y por hora con CSS puro, más vendidos, estado de cajas, períodos); importación del inventario por CSV; imágenes de productos (por evaluar); aviso sonoro de solicitudes; endurecer en reglas descuentos y cambios de precio; modo sin conexión (futuro).
 

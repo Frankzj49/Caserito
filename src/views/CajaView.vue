@@ -31,6 +31,7 @@ import PedirAutorizacionModal from '../components/PedirAutorizacionModal.vue'
 import SolicitudModal from '../components/SolicitudModal.vue'
 import { useAutorizacion } from '../composables/useAutorizacion'
 import { registrarAnulacion } from '../utils/anulacion'
+import { VIGENCIA_MS } from '../utils/autorizaciones'
 
 const auth = useAuthStore()
 const router = useRouter()
@@ -53,7 +54,8 @@ const anularVenta = ref(null) // venta para la que se está pidiendo la anulaci�
 const {
   solicitud: solicitudAnulacion,
   pedir: pedirAutorizacion,
-  cancelar: cancelarAnulacion,
+  esperar: esperarAutorizacion,
+  cancelar: cancelarSolicitudAnulacion,
 } = useAutorizacion()
 const enLinea = ref(navigator.onLine)
 
@@ -102,6 +104,34 @@ function elegirEmpleado(e) {
   empleadoActual.value = { id: e.id, nombre: e.nombre }
   if (turno.value) guardarEmpleado(turno.value.id, e)
   modal.value = null
+}
+
+// ---- Anulación en curso: se recuerda para retomarla si se recarga la página ----
+// Solo se guarda el id de la solicitud; lo demás se lee de Firestore.
+const claveAnulacion = (turnoId) => `caserito:anulacion:${turnoId}`
+
+function recordarAnulacion(turnoId, autorizacionId) {
+  try {
+    localStorage.setItem(claveAnulacion(turnoId), autorizacionId)
+  } catch {
+    // Sin almacenamiento: si se recarga la página habrá que pedir la anulación de nuevo.
+  }
+}
+
+function anulacionRecordada(turnoId) {
+  try {
+    return localStorage.getItem(claveAnulacion(turnoId))
+  } catch {
+    return null
+  }
+}
+
+function olvidarAnulacion(turnoId) {
+  try {
+    localStorage.removeItem(claveAnulacion(turnoId))
+  } catch {
+    // nada que limpiar
+  }
 }
 
 // ---- Suscripciones ----
@@ -262,14 +292,16 @@ function pedirAnulacion(venta) {
 
 async function enviarAnulacion({ motivo }) {
   const venta = anularVenta.value
+  const emp = empleado.value
+  const turnoId = turno.value?.id
   anularVenta.value = null
-  if (!venta || !empleado.value) return
+  if (!venta || !emp || !turnoId) return
 
   try {
     const r = await pedirAutorizacion({
       perfil: auth.perfil,
       caja: caja.value,
-      empleado: empleado.value,
+      empleado: emp,
       tipo: 'anular_venta',
       motivo,
       ventaId: venta.id,
@@ -278,29 +310,96 @@ async function enviarAnulacion({ motivo }) {
         numero: venta.numero,
         total: venta.total,
       },
-      titulo: `Anular la venta ${venta.numero}`,
-      descripcion: `Total ${formatoCLP(venta.total)}. Motivo: ${motivo}`,
+      ...textosDeAnulacion(venta, motivo),
+      alCrear: (id) => recordarAnulacion(turnoId, id),
     })
+    await terminarAnulacion(r, { venta, empleado: emp, motivo })
+  } catch {
+    avisoAccion.value = 'No se pudo completar la anulación. Revisa la conexión e inténtalo de nuevo.'
+  }
+  olvidarAnulacion(turnoId)
+}
 
-    if (r.estado === 'aprobada') {
-      await registrarAnulacion({
-        perfil: auth.perfil,
-        caja: caja.value,
-        empleado: empleado.value,
-        venta,
-        autorizacionId: r.id,
-        motivo,
-      })
-      avisoAccion.value = `La venta ${venta.numero} quedó anulada.`
-    } else if (r.estado === 'rechazada') {
-      avisoAccion.value = 'El administrador rechazó la anulación.'
-    } else if (r.estado === 'vencida') {
-      avisoAccion.value = 'La solicitud venció sin respuesta. Puedes pedirla de nuevo.'
-    } else if (r.estado === 'error') {
-      avisoAccion.value = 'No se pudo seguir la solicitud. Revisa la conexión.'
+// Si la página se recargó mientras se esperaba (o justo al aprobarse), se sigue donde quedó.
+async function retomarAnulacion(turnoId) {
+  const id = anulacionRecordada(turnoId)
+  if (!id) return
+
+  let a, venta
+  try {
+    const snap = await getDoc(doc(db, ...base, 'autorizaciones', id))
+    a = snap.data({ serverTimestamps: 'estimate' })
+    const ventaSnap = await getDoc(doc(db, ...base, 'ventas', a.ventaId))
+    venta = { id: ventaSnap.id, ...ventaSnap.data() }
+  } catch {
+    // No se olvida: se podrá retomar al recargar de nuevo.
+    avisoAccion.value = 'No se pudo retomar la anulación pendiente. Revisa la conexión y recarga la página.'
+    return
+  }
+
+  try {
+    if (venta.estado === 'completada') {
+      const emp = { id: a.empleadoId, nombre: a.empleadoNombre } // quien la pidió
+      let r = { estado: a.estado, id }
+      if (a.estado === 'pendiente') {
+        r = await esperarAutorizacion({
+          id,
+          perfil: auth.perfil,
+          caja: caja.value,
+          empleado: emp,
+          texto: a.detalle.texto,
+          ...textosDeAnulacion(venta, a.motivo),
+          desde: msDe(a.createdAt),
+        })
+      } else if (a.estado === 'aprobada' && Date.now() - msDe(a.resueltoEn) >= VIGENCIA_MS) {
+        r = { estado: 'caducada', id }
+      }
+      await terminarAnulacion(r, { venta, empleado: emp, motivo: a.motivo })
     }
   } catch {
     avisoAccion.value = 'No se pudo completar la anulación. Revisa la conexión e inténtalo de nuevo.'
+  }
+  olvidarAnulacion(turnoId)
+}
+
+watch(
+  () => (caja.value ? turno.value?.id : null),
+  (id) => {
+    if (id) retomarAnulacion(id)
+  },
+)
+
+const textosDeAnulacion = (venta, motivo) => ({
+  titulo: `Anular la venta ${venta.numero}`,
+  descripcion: `Total ${formatoCLP(venta.total)}. Motivo: ${motivo}`,
+})
+
+// Aplica (o informa) la respuesta del administrador.
+async function terminarAnulacion(r, { venta, empleado: emp, motivo }) {
+  if (r.estado === 'aprobada') {
+    await registrarAnulacion({
+      perfil: auth.perfil,
+      caja: caja.value,
+      empleado: emp,
+      venta,
+      autorizacionId: r.id,
+      motivo,
+    })
+    avisoAccion.value = `La venta ${venta.numero} quedó anulada.`
+  } else if (r.estado === 'rechazada') {
+    avisoAccion.value = 'El administrador rechazó la anulación.'
+  } else if (r.estado === 'vencida') {
+    avisoAccion.value = 'La solicitud venció sin respuesta. Puedes pedirla de nuevo.'
+  } else if (r.estado === 'error') {
+    avisoAccion.value = 'No se pudo seguir la solicitud. Revisa la conexión.'
+  } else if (r.estado === 'caducada') {
+    avisoAccion.value = 'La aprobación venció antes de usarse: la venta no se anuló. Puedes pedirla de nuevo.'
+  }
+}
+
+async function cancelarAnulacion() {
+  if (!(await cancelarSolicitudAnulacion())) {
+    avisoAccion.value = 'La solicitud no se pudo cancelar (quizás ya la habían respondido). La venta no se anuló.'
   }
 }
 

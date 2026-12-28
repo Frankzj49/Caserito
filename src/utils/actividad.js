@@ -37,6 +37,7 @@ export const RUTA_POR_TIPO = {
   autorizacion_solicitada: 'admin-autorizaciones',
   autorizacion_aprobada: 'admin-autorizaciones',
   autorizacion_rechazada: 'admin-autorizaciones',
+  autorizacion_cancelada: 'admin-autorizaciones',
 }
 
 // Tipos que se destacan como alerta; el resto es informativo.

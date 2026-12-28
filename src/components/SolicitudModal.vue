@@ -15,7 +15,7 @@ const emit = defineEmits(['cancelar'])
         <span class="girando" aria-hidden="true"></span>
         Esperando la aprobación del administrador…
       </p>
-      <p class="suave">La solicitud queda vigente 10 minutos. Si la cancelas, el administrador podría verla igual.</p>
+      <p class="suave">La solicitud queda vigente 10 minutos. Si la cancelas, el administrador ya no podrá aprobarla.</p>
       <div class="acciones">
         <button type="button" class="secundario" @click="emit('cancelar')">Cancelar solicitud</button>
       </div>

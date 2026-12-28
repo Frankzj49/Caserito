@@ -261,12 +261,19 @@ service cloud.firestore {
           && request.resource.data.estado == 'pendiente'
           && request.resource.data.tipo in ['quitar_item', 'descuento', 'cambio_precio', 'anular_venta']
           && request.resource.data.createdAt == request.time;
-        allow update: if esAdmin(localId)
+        allow update: if (esAdmin(localId)
           && resource.data.estado == 'pendiente'
           && request.resource.data.estado in ['aprobada', 'rechazada']
           && soloCambia(['estado', 'resueltoPor', 'resueltoPorNombre', 'resueltoEn'])
           && request.resource.data.resueltoPor == request.auth.uid
-          && request.resource.data.resueltoEn == request.time;
+          && request.resource.data.resueltoEn == request.time)
+          // La caja solo puede cancelar su propia solicitud mientras nadie la responda
+          || (esCaja(localId)
+              && resource.data.cajaId == perfil().cajaId
+              && resource.data.estado == 'pendiente'
+              && request.resource.data.estado == 'cancelada'
+              && soloCambia(['estado', 'canceladoEn'])
+              && request.resource.data.canceladoEn == request.time);
         allow delete: if false;
       }
     }

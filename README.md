@@ -28,7 +28,7 @@ Caserito busca que un minimarket o negocio de barrio pueda llevar su inventario 
 - Comprobante interno imprimible (no es una boleta tributaria).
 - Retiros e ingresos de efectivo durante el turno.
 - Ventas del turno y cierre de turno con conteo de efectivo y diferencia.
-- Operaciones que requieren la aprobación del administrador: quitar productos o vaciar el carro, descuentos en pesos sobre un producto, cambio de precio en la venta y anulación de ventas del turno. La caja espera la respuesta en tiempo real. Si cambia la cantidad de un producto con descuento, el descuento se quita y hay que pedirlo de nuevo.
+- Operaciones que requieren la aprobación del administrador: quitar productos o vaciar el carro, descuentos en pesos sobre un producto, cambio de precio en la venta y anulación de ventas del turno. La caja espera la respuesta en tiempo real. Si cambia la cantidad de un producto con descuento, el descuento se quita y hay que pedirlo de nuevo. La caja puede cancelar una solicitud pendiente, y si se recarga mientras espera una anulación, retoma la espera.
 
 **Pendiente (hoja de ruta)**
 - Dashboard completo con ventas e historial.
@@ -128,7 +128,7 @@ Todo lo que pertenece a un local cuelga de `locales/{localId}`, y las reglas imp
 | `locales/{id}/movimientos` | Cada cambio de stock |
 | `locales/{id}/movimientosEfectivo` | Retiros e ingresos de efectivo |
 | `locales/{id}/actividad` | Registro de acciones (notificaciones), con borrado automático a los 30 días |
-| `locales/{id}/autorizaciones` | Solicitudes de la caja al administrador y su respuesta (cada aprobación vale 10 minutos) |
+| `locales/{id}/autorizaciones` | Solicitudes de la caja al administrador y su respuesta, o su cancelación (cada aprobación vale 10 minutos) |
 
 Los montos son **pesos chilenos enteros** y los precios **incluyen IVA** (el IVA se extrae del total).
 

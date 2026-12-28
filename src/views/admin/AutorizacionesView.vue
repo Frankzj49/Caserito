@@ -62,6 +62,8 @@ const pendientes = computed(() => autorizaciones.value.filter((a) => a.estado ==
 const vencidas = computed(() => autorizaciones.value.filter((a) => a.estado === 'pendiente' && !vigente(a)))
 const resueltas = computed(() => autorizaciones.value.filter((a) => a.estado !== 'pendiente'))
 
+const ESTADOS = { aprobada: 'Aprobada', rechazada: 'Rechazada', cancelada: 'Cancelada' }
+
 const etiqueta = (a) => TIPOS_AUTORIZACION[a.tipo] ?? 'Operación'
 
 async function responder(a, aprobar) {
@@ -83,7 +85,7 @@ async function responder(a, aprobar) {
     })
     await lote.commit()
   } catch {
-    mensaje.value = 'No se pudo registrar la respuesta. Puede que otra persona ya la haya resuelto.'
+    mensaje.value = 'No se pudo registrar la respuesta. Puede que otra persona ya la haya resuelto o que la caja la haya cancelado.'
   } finally {
     ocupado.value = null
   }
@@ -154,7 +156,7 @@ async function responder(a, aprobar) {
             <tr v-for="a in resueltas" :key="a.id">
               <td>
                 <span class="insignia" :class="a.estado === 'aprobada' ? 'ok' : 'off'">
-                  {{ a.estado === 'aprobada' ? 'Aprobada' : 'Rechazada' }}
+                  {{ ESTADOS[a.estado] ?? a.estado }}
                 </span>
               </td>
               <td>
