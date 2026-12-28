@@ -104,14 +104,35 @@ describe('Descuento en pesos sobre un producto', () => {
     expect(aplicarDescuento(carro, 'otro', 100)).toBe(false)
   })
 
-  it('al bajar la cantidad, el descuento no puede quedar mayor que la línea', () => {
+  it('cambiar la cantidad quita el descuento: se aprobó para la cantidad anterior', () => {
+    for (const nueva of [1, 4]) {
+      const carro = []
+      agregarAlCarro(carro, bebida, 3) // 5.400
+      aplicarDescuento(carro, 'p1', 4000)
+      expect(cambiarCantidad(carro, 'p1', nueva, [])).toBe(true)
+      expect(carro[0].descuento).toBe(0)
+      expect(subtotalDeLinea(carro[0])).toBe(1800 * nueva)
+    }
+  })
+
+  it('volver a escanear el producto también quita su descuento, sin tocar otras líneas', () => {
     const carro = []
-    const cambios = []
-    agregarAlCarro(carro, bebida, 3) // 5.400
-    aplicarDescuento(carro, 'p1', 4000)
-    cambiarCantidad(carro, 'p1', 1, cambios) // ahora la línea vale 1.800
-    expect(carro[0].descuento).toBe(1800)
-    expect(subtotalDeLinea(carro[0])).toBe(0)
+    agregarAlCarro(carro, bebida, 1)
+    agregarAlCarro(carro, pan, 2)
+    aplicarDescuento(carro, 'p1', 500)
+    aplicarDescuento(carro, 'p2', 100)
+    agregarAlCarro(carro, bebida)
+    expect(carro[0].descuento).toBe(0)
+    expect(carro[1].descuento).toBe(100)
+  })
+
+  it('un cambio de cantidad inválido conserva el descuento', () => {
+    const carro = []
+    agregarAlCarro(carro, bebida, 2)
+    aplicarDescuento(carro, 'p1', 500)
+    expect(cambiarCantidad(carro, 'p1', 0, [])).toBe(false)
+    expect(cambiarCantidad(carro, 'p1', 2, [])).toBe(false)
+    expect(carro[0].descuento).toBe(500)
   })
 })
 

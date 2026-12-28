@@ -37,7 +37,7 @@ const aviso = ref('')
 const carro = ref([])
 const cambios = ref([]) // cambios manuales de cantidad
 const quitados = ref([]) // productos quitados (con autorización)
-const autorizacionesUsadas = ref([]) // [{ id, tipo }] aprobadas que se usaron en esta venta
+const autorizacionesUsadas = ref([]) // [{ id, tipo, productoId }] aprobadas que se usaron en esta venta
 const formulario = ref(null) // { tipo: 'quitar' | 'vaciar' | 'descuento' | 'precio', productoId }
 const cobrando = ref(false)
 const procesando = ref(false)
@@ -74,22 +74,40 @@ watch(
   () => carro.value.length,
   (n) => {
     emit('carro', n)
-    if (n === 0) autorizacionesUsadas.value = []
+    // Carro vacío = venta nueva: lo registrado hasta aquí no debe pasar a la siguiente.
+    // (Lo que se quitó o vació queda en el historial de autorizaciones.)
+    if (n === 0) {
+      cambios.value = []
+      quitados.value = []
+      autorizacionesUsadas.value = []
+    }
   },
   { immediate: true },
 )
 onUnmounted(() => emit('carro', 0))
 
+// Al cambiar la cantidad, la línea pierde su descuento (lo hace utils/venta.js). Aquí se
+// descarta también su autorización, que ya no se usa en la venta, y se avisa al cajero.
+function avisarDescuentoQuitado(linea) {
+  autorizacionesUsadas.value = autorizacionesUsadas.value.filter(
+    (a) => !(a.tipo === 'descuento' && a.productoId === linea.productoId),
+  )
+  aviso.value = `Cambió la cantidad de «${linea.nombre}»: se quitó su descuento. Si corresponde, pídelo de nuevo.`
+}
+
 function agregar(p) {
   aviso.value = ''
-  const yaEsta = carro.value.some((l) => l.productoId === p.id)
+  const existente = carro.value.find((l) => l.productoId === p.id)
+  const yaEsta = Boolean(existente)
+  const teniaDescuento = existente?.descuento > 0
   if (!yaEsta && carro.value.length >= MAX_LINEAS) {
     aviso.value = `El carro admite hasta ${MAX_LINEAS} productos distintos. Cobra esta venta y sigue con otra.`
     return
   }
   agregarAlCarro(carro.value, p, 1)
   buscar.value = ''
-  if ((p.stock ?? 0) <= 0) {
+  if (teniaDescuento) avisarDescuentoQuitado(existente)
+  else if ((p.stock ?? 0) <= 0) {
     aviso.value = `«${p.nombre}» no tiene stock registrado: se venderá igual y quedará por regularizar.`
   }
   enfocar()
@@ -105,15 +123,22 @@ function alEnter() {
   else aviso.value = resultados.value.length ? 'Elige un producto de la lista.' : 'No se encontró ningún producto.'
 }
 
+function modificarCantidad(linea, nueva) {
+  const teniaDescuento = linea.descuento > 0
+  const cambio = cambiarCantidad(carro.value, linea.productoId, nueva, cambios.value)
+  if (cambio && teniaDescuento) avisarDescuentoQuitado(linea)
+  return cambio
+}
+
 function cantidadManual(linea, evento) {
   const n = Number(evento.target.value)
-  if (!cambiarCantidad(carro.value, linea.productoId, n, cambios.value)) {
+  if (!modificarCantidad(linea, n)) {
     evento.target.value = linea.cantidad // valor inválido o sin cambios: se restaura
   }
 }
 
 function sumar(linea, delta) {
-  cambiarCantidad(carro.value, linea.productoId, linea.cantidad + delta, cambios.value)
+  modificarCantidad(linea, linea.cantidad + delta)
 }
 
 // ---------- Operaciones que requieren la autorización del administrador ----------
@@ -236,7 +261,7 @@ async function enviarSolicitud({ monto, motivo }) {
     })
     if (r.estado === 'aprobada') {
       aplicar(f, monto)
-      autorizacionesUsadas.value.push({ id: r.id, tipo })
+      autorizacionesUsadas.value.push({ id: r.id, tipo, productoId: f.productoId })
       aviso.value = 'El administrador aprobó la solicitud.'
     } else if (r.estado === 'rechazada') {
       aviso.value = 'El administrador rechazó la solicitud.'
@@ -294,7 +319,7 @@ async function confirmarCobro({ metodo, recibido }) {
     carro: carro.value,
     cambios: cambios.value,
     quitados: quitados.value,
-    autorizaciones: autorizacionesUsadas.value,
+    autorizaciones: autorizacionesUsadas.value.map(({ id, tipo }) => ({ id, tipo })),
     metodo,
     recibido,
     productosPorId: porId.value,

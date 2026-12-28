@@ -20,10 +20,13 @@ export function numeroDeVenta(prefijo, secuencia) {
   return `${prefijo}-${String(secuencia).padStart(4, '0')}`
 }
 
+// Si el producto ya está en el carro sube su cantidad, y por eso pierde el descuento
+// (ver cambiarCantidad).
 export function agregarAlCarro(carro, producto, cantidad = 1) {
   const existente = carro.find((l) => l.productoId === producto.id)
   if (existente) {
     existente.cantidad += cantidad
+    existente.descuento = 0
     return
   }
   carro.push({
@@ -44,13 +47,14 @@ const ajustarDescuento = (linea) => {
 }
 
 // Cambio manual de cantidad (mínimo 1). Cada cambio queda registrado en `cambios`.
+// El descuento se quita: el administrador lo aprobó para la cantidad anterior.
 export function cambiarCantidad(carro, productoId, nueva, cambios) {
   const linea = carro.find((l) => l.productoId === productoId)
   if (!linea) return false
   if (!Number.isInteger(nueva) || nueva < 1 || nueva > 9999 || nueva === linea.cantidad) return false
   cambios.push({ productoId, nombre: linea.nombre, de: linea.cantidad, a: nueva })
   linea.cantidad = nueva
-  ajustarDescuento(linea)
+  linea.descuento = 0
   return true
 }
 

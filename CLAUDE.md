@@ -86,7 +86,7 @@ Dos roles: **`admin`** (correo y contraseña reales) y **`caja`** (una cuenta de
 - **Turno:** apertura con efectivo inicial y PIN; cierre con conteo. Efectivo esperado = inicial + ventas en efectivo + ingresos − retiros (anuladas excluidas). La diferencia se registra y avisa, no bloquea el cierre.
 - **Número de venta por caja** (`C1-0001`).
 - **Comprobante interno**, no boleta tributaria (la boleta la emite la máquina de tarjetas). No usar la palabra "boleta" en la interfaz.
-- **Autorizaciones del administrador** (aprobación remota en tiempo real): quitar producto/vaciar carro, descuento en pesos sobre un producto, cambio de precio en la venta, anular venta. Cada aprobación vale **10 minutos**. Solo se anulan ventas del **turno actual**. Cambiar cantidad es libre (mínimo 1) y queda registrado.
+- **Autorizaciones del administrador** (aprobación remota en tiempo real): quitar producto/vaciar carro, descuento en pesos sobre un producto, cambio de precio en la venta, anular venta. Cada aprobación vale **10 minutos**. Solo se anulan ventas del **turno actual**. Cambiar cantidad es libre (mínimo 1) y queda registrado, pero **quita el descuento de esa línea** (también al volver a escanear el producto): se aprobó para otra cantidad y hay que pedirlo de nuevo. Al vaciarse el carro empieza una venta nueva: no arrastra cambios, productos quitados ni autorizaciones.
 - **Sin modo sin conexión** en la primera versión.
 - La caja solo ve el inventario; solo el administrador crea cuentas de caja y empleados. Altas de locales y administradores no se hacen desde la app.
 
@@ -110,7 +110,7 @@ Dos roles: **`admin`** (correo y contraseña reales) y **`caja`** (una cuenta de
 
 ## Verificación antes de dar algo por terminado
 
-1. `npm run test:unit` y, con emuladores encendidos, `npm run test:rules` (hoy 113 pruebas de reglas y 25 unitarias; deben pasar todas).
+1. `npm run test:unit` y, con emuladores encendidos, `npm run test:rules` (hoy 113 pruebas de reglas y 27 unitarias; deben pasar todas).
 2. `npm run build` sin errores.
 3. Probar el flujo en el navegador con `npm run seed` (admin en ventana normal, caja en incógnito: comparten sesión).
 4. Las líneas `PERMISSION_DENIED` en la salida de las pruebas de reglas son **normales** (pruebas de "no debe poder"); importa el resumen final.

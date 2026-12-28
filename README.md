@@ -28,7 +28,7 @@ Caserito busca que un minimarket o negocio de barrio pueda llevar su inventario 
 - Comprobante interno imprimible (no es una boleta tributaria).
 - Retiros e ingresos de efectivo durante el turno.
 - Ventas del turno y cierre de turno con conteo de efectivo y diferencia.
-- Operaciones que requieren la aprobación del administrador: quitar productos o vaciar el carro, descuentos en pesos sobre un producto, cambio de precio en la venta y anulación de ventas del turno. La caja espera la respuesta en tiempo real.
+- Operaciones que requieren la aprobación del administrador: quitar productos o vaciar el carro, descuentos en pesos sobre un producto, cambio de precio en la venta y anulación de ventas del turno. La caja espera la respuesta en tiempo real. Si cambia la cantidad de un producto con descuento, el descuento se quita y hay que pedirlo de nuevo.
 
 **Pendiente (hoja de ruta)**
 - Dashboard completo con ventas e historial.
