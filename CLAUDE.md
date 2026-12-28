@@ -1,0 +1,129 @@
+# Caserito — contexto del proyecto para Claude Code
+
+Sistema web de **punto de venta y gestión** para locales comerciales pequeños en Chile (minimarkets, negocios de barrio), con soporte para varios locales. Es un producto real, no un trabajo académico: nació de un proyecto de título anterior del que solo se rescató una parte.
+
+La persona que lo desarrolla es analista programador (JavaScript, HTML/CSS, Python, Django, SQL, Firestore) y trabaja con IA en VS Code. Todo se conversa y documenta **en español**.
+
+## Cómo trabajar con esta persona (importante)
+
+1. **Analiza antes de modificar.** Explica brevemente qué ocurre, las alternativas y por qué eliges una. Si falta información para decidir, **pregunta antes de asumir**.
+2. **Estructura de respuesta en tareas técnicas:** Análisis → Solución propuesta → Archivos afectados → Implementación → Explicación → Pruebas → Posibles problemas.
+3. **No cambies la arquitectura sin explicar el motivo.** No reemplaces Firebase. No inventes funcionalidades que no existan o no se hayan acordado. No elimines código sin explicar qué y por qué.
+4. **Justifica cada decisión** (seguridad, rendimiento, mantenimiento, alternativas descartadas): la persona debe poder defenderla.
+5. Si encuentras un problema en lo que se pide, **dilo claramente**. Prefiere la solución simple y mantenible.
+6. **Antes de una etapa grande:** propone el alcance y haz las preguntas de negocio necesarias antes de escribir mucho código.
+7. Si otra herramienta o IA hizo cambios, no los asumas: revisa el código y las bitácoras.
+8. No des por hecho que algo funciona sin comprobarlo: ejecuta las pruebas (ver "Verificación") y di con honestidad qué pudiste comprobar y qué no.
+
+## Pila tecnológica
+
+- **Frontend:** Vue 3 + Vite + Pinia + Vue Router, en **JavaScript** (sin TypeScript por ahora), CSS propio (sin librería de componentes).
+- **Backend:** Firebase — Authentication (correo y contraseña), Cloud Firestore y Hosting. **No hay servidor propio ni Cloud Functions** (plan gratuito de Firebase). No agregarlos sin acordarlo.
+- **Pruebas:** Vitest + `@firebase/rules-unit-testing` contra los emuladores.
+- Interfaz y mensajes en **español de Chile** (`es-CL`); zona horaria `America/Santiago`.
+
+## Comandos
+
+| Comando | Qué hace |
+|---|---|
+| `npm run dev` | Servidor de desarrollo (http://localhost:5173) |
+| `npm run build` | Compila a `dist/` |
+| `npm run emulators` | Emuladores: Auth 9099, Firestore 8080, Hosting 5000, panel 4000 |
+| `npm run seed` | Carga el local de ejemplo en los emuladores (fuerza los emuladores; nunca toca producción) |
+| `npm run test:rules` | Pruebas de las reglas de seguridad (**requiere los emuladores encendidos**) |
+| `npm run test:unit` | Pruebas de la lógica pura (ventas, montos) |
+
+Cuentas de ejemplo (solo emulador): `admin@demo.test`, `caja1@demo.test`, `caja2@demo.test`, contraseña `Demo1234!`. PIN de empleados: Ana Pérez `1111`, Luis Soto `2222`. Los datos del emulador se pierden al apagarlo: repetir `npm run seed`.
+
+La configuración va en `.env.local` (una variable por línea, **sin comillas**; ver `.env.example`). Con `VITE_USE_EMULATORS=true` la app usa los emuladores. **Nunca leer ni subir `.env.local`.**
+
+## Estructura
+
+```
+src/
+  components/   Ventanas y piezas reutilizables (PinPad, InputMonto, modales, PuntoDeVenta…)
+  composables/  useColeccion (escucha en tiempo real), useAutorizacion
+  firebase/     index.js (inicialización) y cuentas.js (alta de cuentas de caja)
+  router/       Rutas y guardas por rol
+  stores/       Pinia: auth (sesión y perfil) y notificaciones
+  styles/       CSS propio
+  utils/        Lógica pura y de negocio: venta, monto, pin, accesos, actividad, tiempo…
+  views/        LoginView, CajaView y views/admin/*
+  marca.js      Nombre del producto (único lugar)
+tests/rules/    Pruebas de firestore.rules
+tests/unit/     Pruebas de la lógica pura
+scripts/seed-emulador.js
+docs/bitacoras/ Bitácoras de decisiones (Word 01–13)
+firestore.rules
+```
+
+Nota: `src/views/HomeView.vue` es un archivo obsoleto que debe borrarse.
+
+## Roles y modelo de datos
+
+Dos roles: **`admin`** (correo y contraseña reales) y **`caja`** (una cuenta de Firebase por caja; los empleados se identifican con un **PIN de 4 dígitos único en el local** dentro de esa sesión). Todo lo de un local cuelga de `locales/{localId}` (diseño "consciente del local": sirve para un proyecto compartido o uno por local; la decisión de infraestructura sigue abierta).
+
+| Ruta | Contenido |
+|---|---|
+| `usuarios/{uid}` | `localId`, `rol`, `cajaId` (cajas), `nombre`, `activo` |
+| `locales/{id}/cajas` | nombre, prefijo (C1…), cuenta de acceso, `activa`, `secuenciaVenta` |
+| `…/empleados` | nombre, hash del PIN (PBKDF2-SHA256, 100.000 iteraciones, sal propia), `activo` |
+| `…/productos` | nombre, `codigos[]` (barras o internos `INT-000001`), precio, stock, stock mínimo, categoría, proveedor |
+| `…/categorias`, `…/proveedores` | listas administradas |
+| `…/turnos` | caja, estado (abierto/cerrado), monto inicial, empleado, cierre y resumen |
+| `…/ventas` | inmutables; número (C1-0001), líneas, neto, IVA, total, método de pago, estado (completada/anulada), autorizaciones |
+| `…/movimientos` | cada cambio de stock |
+| `…/movimientosEfectivo` | retiros e ingresos de efectivo del turno |
+| `…/actividad` | registro de acciones (alimenta las notificaciones); campo `expiraEn` (30 días) |
+| `…/autorizaciones` | solicitudes de la caja y respuesta del administrador |
+
+## Reglas de negocio acordadas (no cambiar sin preguntar)
+
+- **Montos: pesos chilenos enteros.** Los **precios ya incluyen IVA (19 %)**: el IVA se *extrae* (`neto = round(total / 1,19)`), no se suma. Sin redondeo automático del efectivo.
+- **Cada producto tiene siempre un código** (barras o interno autogenerado); id de documento estable + lista de códigos. Unicidad validada en la aplicación.
+- **El stock puede quedar negativo** (se vende igual). Un negativo es un descuadre, no mercadería: se muestra como "vendidas sin registro" / "Sin stock", **nunca como cantidad negativa**. Se regulariza con conteo físico.
+- **Cajas y empleados no se borran, solo se desactivan.** Las ventas no se editan; solo se anulan.
+- **Turno:** apertura con efectivo inicial y PIN; cierre con conteo. Efectivo esperado = inicial + ventas en efectivo + ingresos − retiros (anuladas excluidas). La diferencia se registra y avisa, no bloquea el cierre.
+- **Número de venta por caja** (`C1-0001`).
+- **Comprobante interno**, no boleta tributaria (la boleta la emite la máquina de tarjetas). No usar la palabra "boleta" en la interfaz.
+- **Autorizaciones del administrador** (aprobación remota en tiempo real): quitar producto/vaciar carro, descuento en pesos sobre un producto, cambio de precio en la venta, anular venta. Cada aprobación vale **10 minutos**. Solo se anulan ventas del **turno actual**. Cambiar cantidad es libre (mínimo 1) y queda registrado.
+- **Sin modo sin conexión** en la primera versión.
+- La caja solo ve el inventario; solo el administrador crea cuentas de caja y empleados. Altas de locales y administradores no se hacen desde la app.
+
+## Seguridad: lo que hay que respetar
+
+- **Las reglas de Firestore son la seguridad real**; las guardas del router solo guían la interfaz. Todo cambio de reglas lleva pruebas nuevas en `tests/rules/`. No aflojar una regla "para que funcione".
+- **Venta = un solo lote atómico** (`utils/registrarVenta.js`): venta + `secuenciaVenta` +1 + stock con `increment(-n)` y `ultimaVentaId` + movimientos + actividad. Las reglas exigen ese conjunto; si cambias algo, ajusta reglas y pruebas juntas. Probado hasta 40 líneas por venta.
+- **Anulación** (`utils/anulacion.js`): lote que marca la venta anulada y devuelve el stock; exige autorización aprobada de esa venta y caja, vigente (10 min) y turno abierto.
+- Horas con `serverTimestamp()`. Toda acción importante registra actividad con `registrarActividad` **en el mismo lote**.
+- Limitaciones aceptadas: las reglas no verifican la cantidad exacta descontada; descuentos, cambios de precio y quitar productos los exige la app (quedan auditados en la venta); el hash del PIN es legible por la caja; el bloqueo por intentos de PIN vive en la pantalla.
+
+## Convenciones de código
+
+- Vue 3 con `<script setup>`. Sin TypeScript, sin librerías de componentes ni de gráficos.
+- **Dinero:** mostrar con `formatoCLP`; capturar con `InputMonto` (muestra `$` y puntos de miles). Lógica numérica en `utils/venta.js` y `utils/monto.js`, sin dependencias de Firebase ni Vue.
+- **Tiempo real:** `useColeccion('nombre')`. Evita consultas sin límite (en ventas, siempre por rango y con `limit`).
+- Nombre del producto solo en `src/marca.js`.
+- **Gotchas de Vue:** `window` no existe en plantillas (usa una función en el script); para enfocar un hijo, `defineExpose({ focus })`.
+- Textos en español claro, pensados para comercio pequeño. Primero que funcione, después lo visual.
+- Git: una rama por etapa (`feature/…`), `main` siempre funcionando, commits en español con prefijo (`feat:`, `fix:`, `docs:`, `chore:`). **Nunca `push --force`**; nunca commitear `.env*` ni `node_modules`.
+
+## Verificación antes de dar algo por terminado
+
+1. `npm run test:unit` y, con emuladores encendidos, `npm run test:rules` (hoy 113 pruebas de reglas y 25 unitarias; deben pasar todas).
+2. `npm run build` sin errores.
+3. Probar el flujo en el navegador con `npm run seed` (admin en ventana normal, caja en incógnito: comparten sesión).
+4. Las líneas `PERMISSION_DENIED` en la salida de las pruebas de reglas son **normales** (pruebas de "no debe poder"); importa el resumen final.
+5. `npm audit` muestra 4 avisos altos en `@grpc/grpc-js` (vía firebase): **no ejecutar `npm audit fix --force`** (instalaría firebase 9). No está en el bundle; revisar antes de publicar.
+
+## Estado y hoja de ruta
+
+**Hecho:** login con roles; panel admin (resumen, productos con ajuste de stock, categorías, proveedores, cajas, empleados, notificaciones, autorizaciones); pantalla de caja (PIN, turno, venta, cobro, comprobante, retiros e ingresos, cierre, descuentos, cambio de precio, anulación). La etapa de autorizaciones aún debe probarse con dos ventanas.
+
+**Pendiente:** dashboard completo (ventas del día, gráficos de 7 días y por hora con CSS puro, más vendidos, estado de cajas, períodos); importación del inventario por CSV; imágenes de productos (por evaluar); aviso sonoro de solicitudes; endurecer en reglas descuentos y cambios de precio; modo sin conexión (futuro).
+
+**Antes de publicar:** restringir la clave de API, activar TTL en `actividad.expiraEn`, backups de Firestore, revisar dependencias, decidir el ID del proyecto Firebase (permanente) y verificar disponibilidad del nombre "Caserito" (INAPI, dominios, GitHub).
+
+## Documentación
+
+Las decisiones y sus justificaciones están en `docs/bitacoras/` (Word, 01 a 13). Léelas cuando necesites entender el porqué de algo. Al cerrar una etapa con decisiones nuevas, deja un resumen (acuerdos, alternativas descartadas, pendientes) en `docs/bitacoras/` y mantén este archivo y el `README.md` al día cuando cambie la estructura o una regla de negocio.
