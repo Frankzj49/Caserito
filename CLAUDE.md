@@ -53,7 +53,7 @@ src/
 tests/rules/    Pruebas de firestore.rules
 tests/unit/     Pruebas de la lógica pura
 scripts/seed-emulador.js
-docs/bitacoras/ Bitácoras de decisiones (Word 01–13)
+docs/bitacoras/ Bitácoras de decisiones (Word 01–14)
 firestore.rules
 ```
 
@@ -126,4 +126,4 @@ Dos roles: **`admin`** (correo y contraseña reales) y **`caja`** (una cuenta de
 
 ## Documentación
 
-Las decisiones y sus justificaciones están en `docs/bitacoras/` (Word, 01 a 13). Léelas cuando necesites entender el porqué de algo. Al cerrar una etapa con decisiones nuevas, deja un resumen (acuerdos, alternativas descartadas, pendientes) en `docs/bitacoras/` y mantén este archivo y el `README.md` al día cuando cambie la estructura o una regla de negocio.
+Las decisiones y sus justificaciones están en `docs/bitacoras/` (Word, 01 a 14). Léelas cuando necesites entender el porqué de algo. Al cerrar una etapa con decisiones nuevas, deja un resumen (acuerdos, alternativas descartadas, pendientes) en `docs/bitacoras/` y mantén este archivo y el `README.md` al día cuando cambie la estructura o una regla de negocio.
