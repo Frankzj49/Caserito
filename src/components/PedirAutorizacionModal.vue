@@ -2,6 +2,7 @@
 import { onMounted, ref } from 'vue'
 import { formatoCLP } from '../utils/formato'
 import InputMonto from './InputMonto.vue'
+import Ventana from './Ventana.vue'
 
 const props = defineProps({
   titulo: { type: String, required: true },
@@ -47,8 +48,8 @@ function enviar() {
 </script>
 
 <template>
-  <div class="fondo-modal" @click.self="emit('cerrar')">
-    <form class="modal" role="dialog" aria-modal="true" aria-labelledby="titulo-pedir" @submit.prevent="enviar">
+  <Ventana aria-labelledby="titulo-pedir" cerrar-con-fondo @cerrar="emit('cerrar')">
+    <form @submit.prevent="enviar">
       <h2 id="titulo-pedir">{{ titulo }}</h2>
       <p v-if="descripcion">{{ descripcion }}</p>
 
@@ -75,5 +76,5 @@ function enviar() {
         <button type="submit">Pedir autorización</button>
       </div>
     </form>
-  </div>
+  </Ventana>
 </template>

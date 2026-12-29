@@ -26,6 +26,7 @@ import ComprobanteModal from '../components/ComprobanteModal.vue'
 import EfectivoModal from '../components/EfectivoModal.vue'
 import PinPad from '../components/PinPad.vue'
 import PuntoDeVenta from '../components/PuntoDeVenta.vue'
+import Ventana from '../components/Ventana.vue'
 import VentasTurnoModal from '../components/VentasTurnoModal.vue'
 import PedirAutorizacionModal from '../components/PedirAutorizacionModal.vue'
 import SolicitudModal from '../components/SolicitudModal.vue'
@@ -45,6 +46,7 @@ const ventasTurno = ref([])
 const movimientosTurno = ref([])
 const empleadoActual = ref(null) // { id, nombre }
 const modal = ref(null) // { tipo: 'cambiar' | 'efectivo' | 'cierre' | 'ventas' | 'comprobante', venta? }
+const puntoDeVenta = ref(null)
 const mensaje = ref('')
 const abriendo = ref(false)
 const lineasEnCarro = ref(0)
@@ -248,6 +250,12 @@ async function abrirTurno({ empleado: emp, montoInicial }) {
 
 function alVender(venta) {
   modal.value = { tipo: 'comprobante', venta }
+}
+
+// Después del comprobante, el cajero sigue con la venta siguiente: foco al buscador.
+function cerrarComprobante() {
+  modal.value = null
+  puntoDeVenta.value?.enfocar()
 }
 
 function alCerrarTurno() {
@@ -471,6 +479,7 @@ async function salir() {
 
       <PuntoDeVenta
         v-else
+        ref="puntoDeVenta"
         :caja="caja"
         :turno="turno"
         :empleado="empleado"
@@ -482,16 +491,19 @@ async function salir() {
     </main>
 
     <!-- Ventanas -->
-    <div v-if="modal?.tipo === 'cambiar'" class="fondo-modal" @click.self="modal = null">
-      <div class="modal" role="dialog" aria-modal="true" aria-labelledby="titulo-cambiar">
-        <h2 id="titulo-cambiar">Cambiar de empleado</h2>
-        <p class="suave">El nuevo empleado ingresa su PIN.</p>
-        <PinPad :empleados="empleadosActivos" @identificado="elegirEmpleado" />
-        <div class="acciones">
-          <button type="button" class="secundario" @click="modal = null">Cancelar</button>
-        </div>
+    <Ventana
+      v-if="modal?.tipo === 'cambiar'"
+      aria-labelledby="titulo-cambiar"
+      cerrar-con-fondo
+      @cerrar="modal = null"
+    >
+      <h2 id="titulo-cambiar" tabindex="-1" autofocus>Cambiar de empleado</h2>
+      <p class="suave">El nuevo empleado ingresa su PIN.</p>
+      <PinPad :empleados="empleadosActivos" @identificado="elegirEmpleado" />
+      <div class="acciones">
+        <button type="button" class="secundario" @click="modal = null">Cancelar</button>
       </div>
-    </div>
+    </Ventana>
 
     <EfectivoModal
       v-if="modal?.tipo === 'efectivo' && turno && empleado"
@@ -525,7 +537,8 @@ async function salir() {
       v-if="modal?.tipo === 'comprobante'"
       :venta="modal.venta"
       :nombre-local="nombreLocal"
-      @cerrar="modal = null"
+      @cerrar="cerrarComprobante"
+      @escanear="cerrarComprobante"
     />
 
     <PedirAutorizacionModal

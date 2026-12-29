@@ -6,6 +6,7 @@ import { useAuthStore } from '../stores/auth'
 import { registrarActividad } from '../utils/actividad'
 import { formatoCLP } from '../utils/formato'
 import InputMonto from './InputMonto.vue'
+import Ventana from './Ventana.vue'
 
 const props = defineProps({
   turno: { type: Object, required: true },
@@ -79,8 +80,8 @@ async function cerrarTurno() {
 </script>
 
 <template>
-  <div class="fondo-modal" @click.self="emit('cerrar')">
-    <form class="modal" role="dialog" aria-modal="true" aria-labelledby="titulo-cierre" @submit.prevent="cerrarTurno">
+  <Ventana aria-labelledby="titulo-cierre" cerrar-con-fondo :bloqueada="guardando" @cerrar="emit('cerrar')">
+    <form @submit.prevent="cerrarTurno">
       <h2 id="titulo-cierre">Cerrar turno</h2>
 
       <table class="tabla-comprobante">
@@ -112,5 +113,5 @@ async function cerrarTurno() {
         <button type="submit" :disabled="guardando">{{ guardando ? 'Cerrando…' : 'Cerrar turno' }}</button>
       </div>
     </form>
-  </div>
+  </Ventana>
 </template>

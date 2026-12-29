@@ -6,6 +6,7 @@ import { useAuthStore } from '../stores/auth'
 import { registrarActividad } from '../utils/actividad'
 import { formatoCLP } from '../utils/formato'
 import InputMonto from './InputMonto.vue'
+import Ventana from './Ventana.vue'
 
 const props = defineProps({
   turno: { type: Object, required: true },
@@ -68,8 +69,8 @@ async function guardar() {
 </script>
 
 <template>
-  <div class="fondo-modal" @click.self="emit('cerrar')">
-    <form class="modal" role="dialog" aria-modal="true" aria-labelledby="titulo-efectivo" @submit.prevent="guardar">
+  <Ventana aria-labelledby="titulo-efectivo" cerrar-con-fondo :bloqueada="guardando" @cerrar="emit('cerrar')">
+    <form @submit.prevent="guardar">
       <h2 id="titulo-efectivo">Retiro o ingreso de efectivo</h2>
 
       <fieldset class="opciones">
@@ -90,5 +91,5 @@ async function guardar() {
         <button type="submit" :disabled="guardando">{{ guardando ? 'Guardando…' : 'Guardar' }}</button>
       </div>
     </form>
-  </div>
+  </Ventana>
 </template>

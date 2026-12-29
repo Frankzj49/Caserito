@@ -53,7 +53,7 @@ src/
 tests/rules/    Pruebas de firestore.rules
 tests/unit/     Pruebas de la lógica pura
 scripts/seed-emulador.js
-docs/bitacoras/ Bitácoras de decisiones (Word 01–14)
+docs/bitacoras/ Bitácoras de decisiones (Word 01–15)
 firestore.rules
 ```
 
@@ -104,6 +104,8 @@ Dos roles: **`admin`** (correo y contraseña reales) y **`caja`** (una cuenta de
 - Vue 3 con `<script setup>`. Sin TypeScript, sin librerías de componentes ni de gráficos.
 - **Dinero:** mostrar con `formatoCLP`; capturar con `InputMonto` (muestra `$` y puntos de miles). Lógica numérica en `utils/venta.js` y `utils/monto.js`, sin dependencias de Firebase ni Vue.
 - **Tiempo real:** `useColeccion('nombre')`. Evita consultas sin límite (en ventas, siempre por rango y con `limit`).
+- **Ventanas de la caja:** usar `Ventana.vue` (`<dialog>` nativo: Tab no se escapa, Escape cierra, el foco vuelve). Pasar `bloqueada` mientras se guarda algo. Las del panel de administración aún usan `.fondo-modal`.
+- **Colores de accesibilidad** en `base.css`: `--color-foco` y `--color-borde-campo` deben mantener al menos 3:1 sobre el fondo; `--color-borde` es solo decorativo.
 - Nombre del producto solo en `src/marca.js`.
 - **Gotchas de Vue:** `window` no existe en plantillas (usa una función en el script); para enfocar un hijo, `defineExpose({ focus })`.
 - Textos en español claro, pensados para comercio pequeño. Primero que funcione, después lo visual.
@@ -111,7 +113,7 @@ Dos roles: **`admin`** (correo y contraseña reales) y **`caja`** (una cuenta de
 
 ## Verificación antes de dar algo por terminado
 
-1. `npm run test:unit` y, con emuladores encendidos, `npm run test:rules` (hoy 119 pruebas de reglas y 34 unitarias; deben pasar todas).
+1. `npm run test:unit` y, con emuladores encendidos, `npm run test:rules` (hoy 119 pruebas de reglas y 45 unitarias; deben pasar todas).
 2. `npm run build` sin errores.
 3. Probar el flujo en el navegador con `npm run seed` (admin en ventana normal, caja en incógnito: comparten sesión).
 4. Las líneas `PERMISSION_DENIED` en la salida de las pruebas de reglas son **normales** (pruebas de "no debe poder"); importa el resumen final.
@@ -127,4 +129,4 @@ Dos roles: **`admin`** (correo y contraseña reales) y **`caja`** (una cuenta de
 
 ## Documentación
 
-Las decisiones y sus justificaciones están en `docs/bitacoras/` (Word, 01 a 14). Léelas cuando necesites entender el porqué de algo. Al cerrar una etapa con decisiones nuevas, deja un resumen (acuerdos, alternativas descartadas, pendientes) en `docs/bitacoras/` y mantén este archivo y el `README.md` al día cuando cambie la estructura o una regla de negocio.
+Las decisiones y sus justificaciones están en `docs/bitacoras/` (Word, 01 a 15). Léelas cuando necesites entender el porqué de algo. Al cerrar una etapa con decisiones nuevas, deja un resumen (acuerdos, alternativas descartadas, pendientes) en `docs/bitacoras/` y mantén este archivo y el `README.md` al día cuando cambie la estructura o una regla de negocio.

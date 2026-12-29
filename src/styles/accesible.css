@@ -1,0 +1,60 @@
+/* Accesibilidad de la caja: ventanas nativas, búsqueda con flechas y botones táctiles */
+
+/* ---------- Ventana (<dialog>) ---------- */
+.ventana {
+  width: calc(100% - 32px);
+  margin: auto;
+  border: 0;
+  color: var(--color-texto);
+}
+
+.ventana::backdrop {
+  background: rgba(20, 20, 30, 0.45);
+}
+
+/* Títulos que reciben el foco al abrir una ventana: no son un control, no llevan anillo */
+.ventana h2:focus {
+  outline: none;
+}
+
+@media print {
+  .ventana {
+    position: absolute;
+    inset: 0 auto auto 0;
+    margin: 0;
+  }
+
+  .ventana::backdrop {
+    display: none;
+  }
+}
+
+/* ---------- Resultado marcado con las flechas ---------- */
+.resultado[aria-selected='true'] {
+  background: #efe7f7;
+  border-color: var(--color-primario);
+  box-shadow: inset 0 0 0 1px var(--color-primario);
+}
+
+/* ---------- Pantallas táctiles ----------
+   any-pointer: también cubre equipos con pantalla táctil y mouse a la vez. */
+@media (any-pointer: coarse) {
+  .app-caja button,
+  .app-caja input:not([type='radio']) {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  .app-caja .opcion {
+    min-height: 44px;
+  }
+
+  /* Con botones de 44 px el nombre no cabe al lado: pasa a su propia fila */
+  .app-caja .linea__fila {
+    grid-template-columns: auto 1fr auto;
+  }
+
+  .app-caja .linea__nombre {
+    grid-column: 1 / -1;
+  }
+}

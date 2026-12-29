@@ -3,6 +3,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { formatoCLP } from '../utils/formato'
 import { MARGEN_RECIBIDO, recibidoExcesivo, vueltoDe } from '../utils/venta'
 import InputMonto from './InputMonto.vue'
+import Ventana from './Ventana.vue'
 
 const props = defineProps({
   total: { type: Number, required: true },
@@ -55,16 +56,26 @@ function confirmar() {
 </script>
 
 <template>
-  <div class="fondo-modal">
-    <form class="modal" role="dialog" aria-modal="true" aria-labelledby="titulo-cobro" @submit.prevent="confirmar">
+  <Ventana aria-labelledby="titulo-cobro" :bloqueada="procesando" @cerrar="emit('cerrar')">
+    <form @submit.prevent="confirmar">
       <h2 id="titulo-cobro">Cobrar</h2>
       <p class="total-grande">{{ formatoCLP(total) }}</p>
 
-      <div class="pestanas" role="tablist">
-        <button type="button" :class="{ activa: metodo === 'efectivo' }" @click="metodo = 'efectivo'">
+      <div class="pestanas" role="group" aria-label="Método de pago">
+        <button
+          type="button"
+          :class="{ activa: metodo === 'efectivo' }"
+          :aria-pressed="metodo === 'efectivo'"
+          @click="metodo = 'efectivo'"
+        >
           Efectivo
         </button>
-        <button type="button" :class="{ activa: metodo === 'tarjeta' }" @click="metodo = 'tarjeta'">
+        <button
+          type="button"
+          :class="{ activa: metodo === 'tarjeta' }"
+          :aria-pressed="metodo === 'tarjeta'"
+          @click="metodo = 'tarjeta'"
+        >
           Tarjeta
         </button>
       </div>
@@ -109,5 +120,5 @@ function confirmar() {
         </button>
       </div>
     </form>
-  </div>
+  </Ventana>
 </template>
