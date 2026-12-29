@@ -61,18 +61,9 @@ cd <carpeta>
 npm install
 ```
 
-1. Crea un archivo `.env.local` en la raíz del proyecto, con una variable por línea, **sin comillas ni espacios** alrededor del `=`.
-   Para trabajar solo con los emuladores bastan estas (la clave de API puede ser cualquier texto):
-
-   ```
-   VITE_USE_EMULATORS=true
-   VITE_FIREBASE_API_KEY=demo
-   VITE_FIREBASE_PROJECT_ID=proyecto-pos-core
-   ```
-
-   Para usar un proyecto real, pon `VITE_USE_EMULATORS=false` y completa los valores de su app web:
-   `VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_AUTH_DOMAIN`, `VITE_FIREBASE_PROJECT_ID`,
-   `VITE_FIREBASE_STORAGE_BUCKET`, `VITE_FIREBASE_MESSAGING_SENDER_ID` y `VITE_FIREBASE_APP_ID`.
+1. Copia `.env.example` como `.env.local`. Tal como viene sirve para trabajar con los emuladores.
+   Para usar un proyecto real, pon `VITE_USE_EMULATORS=false` y completa los valores de su app web.
+   Una variable por línea, **sin comillas ni espacios** alrededor del `=`.
 2. Con `VITE_USE_EMULATORS=true` la aplicación usa los emuladores locales y no toca datos reales.
 3. En una terminal: `npm run emulators` (panel de los emuladores en <http://localhost:4000>).
 4. En otra terminal: `npm run seed` (carga un local de ejemplo) y luego `npm run dev`.
