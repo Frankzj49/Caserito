@@ -103,6 +103,8 @@ Dos roles: **`admin`** (correo y contraseña reales) y **`caja`** (una cuenta de
 - Vue 3 con `<script setup>`. Sin TypeScript, sin librerías de componentes ni de gráficos.
 - **Dinero:** mostrar con `formatoCLP`; capturar con `InputMonto` (muestra `$` y puntos de miles). Lógica numérica en `utils/venta.js` y `utils/monto.js`, sin dependencias de Firebase ni Vue.
 - **Tiempo real:** `useColeccion('nombre')`. Evita consultas sin límite (en ventas, siempre por rango y con `limit`).
+- **Ventanas de la caja:** usar `Ventana.vue` (`<dialog>` nativo: Tab no se escapa, Escape cierra, el foco vuelve). Pasar `bloqueada` mientras se guarda algo. Las del panel de administración aún usan `.fondo-modal`.
+- **Colores de accesibilidad** en `base.css`: `--color-foco` y `--color-borde-campo` deben mantener al menos 3:1 sobre el fondo; `--color-borde` es solo decorativo.
 - Nombre del producto solo en `src/marca.js`.
 - **Gotchas de Vue:** `window` no existe en plantillas (usa una función en el script); para enfocar un hijo, `defineExpose({ focus })`.
 - Textos en español claro, pensados para comercio pequeño. Primero que funcione, después lo visual.

@@ -3,6 +3,7 @@ import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useAuthStore } from '../stores/auth'
 import { useAutorizacion } from '../composables/useAutorizacion'
 import { formatoCLP } from '../utils/formato'
+import { moverSeleccion } from '../utils/busqueda'
 import { registrarVenta } from '../utils/registrarVenta'
 import {
   MAX_LINEAS,
@@ -33,6 +34,7 @@ const { solicitud, pedir, cancelar } = useAutorizacion()
 
 const entrada = ref(null)
 const buscar = ref('')
+const marcadoId = ref(null) // resultado marcado con las flechas
 const aviso = ref('')
 const carro = ref([])
 const cambios = ref([]) // cambios manuales de cantidad
@@ -67,6 +69,7 @@ const rapidos = computed(() =>
 
 const enfocar = () => nextTick(() => entrada.value?.focus())
 onMounted(enfocar)
+defineExpose({ enfocar })
 
 // La vista de caja necesita saber si hay una venta en curso (no se puede cambiar de
 // empleado ni cerrar el turno a mitad de una venta).
@@ -113,10 +116,24 @@ function agregar(p) {
   enfocar()
 }
 
+// Flechas: marcan un resultado sin sacar el foco del buscador. Al cambiar el texto se
+// desmarca, así un código escaneado nunca agrega un producto que quedó marcado antes.
+const marcado = computed(() => resultados.value.find((p) => p.id === marcadoId.value) ?? null)
+watch(buscar, () => (marcadoId.value = null))
+
+function mover(paso) {
+  marcadoId.value = moverSeleccion(resultados.value.map((p) => p.id), marcadoId.value, paso)
+  nextTick(() => document.getElementById(`resultado-${marcadoId.value}`)?.scrollIntoView({ block: 'nearest' }))
+}
+
 // Enter: con un lector de códigos, el código llega seguido de Enter.
 function alEnter() {
   const t = buscar.value.trim().toLowerCase()
   if (!t) return
+  if (marcado.value) {
+    agregar(marcado.value)
+    return
+  }
   const exacto = activos.value.find((p) => (p.codigos ?? []).some((c) => c.toLowerCase() === t))
   const elegido = exacto ?? (resultados.value.length === 1 ? resultados.value[0] : null)
   if (elegido) agregar(elegido)
@@ -366,13 +383,28 @@ async function confirmarCobro({ metodo, recibido }) {
         type="search"
         autocomplete="off"
         placeholder="Escanea un código o escribe el nombre…"
+        role="combobox"
+        aria-autocomplete="list"
+        aria-controls="resultados"
+        :aria-expanded="resultados.length > 0"
+        :aria-activedescendant="marcado ? `resultado-${marcado.id}` : undefined"
         @keydown.enter.prevent="alEnter"
+        @keydown.down.prevent="mover(1)"
+        @keydown.up.prevent="mover(-1)"
       />
       <p v-if="aviso" class="aviso-caja" role="status">{{ aviso }}</p>
 
-      <ul v-if="resultados.length" class="resultados">
-        <li v-for="p in resultados" :key="p.id">
-          <button type="button" class="resultado" @click="agregar(p)">
+      <ul v-if="resultados.length" id="resultados" class="resultados" role="listbox" aria-label="Productos encontrados">
+        <li v-for="p in resultados" :key="p.id" role="presentation">
+          <button
+            :id="`resultado-${p.id}`"
+            type="button"
+            class="resultado"
+            role="option"
+            tabindex="-1"
+            :aria-selected="p.id === marcadoId"
+            @click="agregar(p)"
+          >
             <span>{{ p.nombre }}</span>
             <span class="precio">{{ formatoCLP(p.precio) }}</span>
           </button>
@@ -405,26 +437,49 @@ async function confirmarCobro({ metodo, recibido }) {
               </small>
             </div>
             <div class="linea__cantidad">
-              <button type="button" class="secundario chico" aria-label="Menos" @click="sumar(l, -1)">−</button>
+              <button type="button" class="secundario chico" :aria-label="`Menos ${l.nombre}`" @click="sumar(l, -1)">
+                −
+              </button>
               <input
                 :value="l.cantidad"
                 type="number"
                 min="1"
                 step="1"
-                aria-label="Cantidad"
+                :aria-label="`Cantidad de ${l.nombre}`"
                 @change="cantidadManual(l, $event)"
               />
-              <button type="button" class="secundario chico" aria-label="Más" @click="sumar(l, 1)">+</button>
+              <button type="button" class="secundario chico" :aria-label="`Más ${l.nombre}`" @click="sumar(l, 1)">
+                +
+              </button>
             </div>
             <div class="linea__subtotal">{{ formatoCLP(subtotalDeLinea(l)) }}</div>
-            <button type="button" class="secundario chico" aria-label="Quitar" @click="abrirFormulario('quitar', l)">
+            <button
+              type="button"
+              class="secundario chico"
+              :aria-label="`Quitar ${l.nombre}`"
+              @click="abrirFormulario('quitar', l)"
+            >
               ✕
             </button>
           </div>
           <div class="linea__extra">
             <small v-if="l.descuento" class="descuento">Descuento −{{ formatoCLP(l.descuento) }}</small>
-            <button type="button" class="enlace" @click="abrirFormulario('descuento', l)">Descuento</button>
-            <button type="button" class="enlace" @click="abrirFormulario('precio', l)">Cambiar precio</button>
+            <button
+              type="button"
+              class="enlace"
+              :aria-label="`Descuento en ${l.nombre}`"
+              @click="abrirFormulario('descuento', l)"
+            >
+              Descuento
+            </button>
+            <button
+              type="button"
+              class="enlace"
+              :aria-label="`Cambiar precio de ${l.nombre}`"
+              @click="abrirFormulario('precio', l)"
+            >
+              Cambiar precio
+            </button>
           </div>
         </li>
       </ul>
