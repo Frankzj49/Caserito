@@ -1,7 +1,7 @@
 <script setup>
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { formatoCLP } from '../utils/formato'
-import { vueltoDe } from '../utils/venta'
+import { MARGEN_RECIBIDO, recibidoExcesivo, vueltoDe } from '../utils/venta'
 import InputMonto from './InputMonto.vue'
 
 const props = defineProps({
@@ -14,18 +14,38 @@ const emit = defineEmits(['confirmar', 'cerrar'])
 const campoRecibido = ref(null)
 const metodo = ref('efectivo')
 const texto = ref('')
+const avisoRecibido = ref('')
 const billetes = [1000, 2000, 5000, 10000, 20000]
 
 onMounted(() => campoRecibido.value?.focus())
 
 const recibido = computed(() => (texto.value === '' ? NaN : Number(texto.value)))
-const recibidoValido = computed(() => Number.isInteger(recibido.value) && recibido.value >= props.total)
+const excesivo = computed(() => recibidoExcesivo(props.total, recibido.value))
+const recibidoValido = computed(
+  () => Number.isInteger(recibido.value) && recibido.value >= props.total && !excesivo.value,
+)
 const vuelto = computed(() => (recibidoValido.value ? vueltoDe(props.total, recibido.value) : 0))
 const puedeConfirmar = computed(
   () => !props.procesando && (metodo.value === 'tarjeta' || recibidoValido.value),
 )
 
+watch(texto, (t) => {
+  if (t !== '') avisoRecibido.value = ''
+})
+
+// El lector escribe el código y pulsa Enter: si el monto es excesivo no se cobra, se vacía
+// el campo y se avisa.
+function rechazarExcesivo() {
+  texto.value = ''
+  avisoRecibido.value = `No se registró la venta: el monto superaba el total en más de ${formatoCLP(MARGEN_RECIBIDO)}. Si escaneaste un producto, pulsa «Volver» para agregarlo.`
+  campoRecibido.value?.focus()
+}
+
 function confirmar() {
+  if (!props.procesando && metodo.value === 'efectivo' && excesivo.value) {
+    rechazarExcesivo()
+    return
+  }
   if (!puedeConfirmar.value) return
   emit('confirmar', {
     metodo: metodo.value,
@@ -70,7 +90,9 @@ function confirmar() {
           Vuelto:
           <strong>{{ recibidoValido ? formatoCLP(vuelto) : '—' }}</strong>
         </p>
-        <p v-if="texto !== '' && !recibidoValido" class="error">El efectivo recibido no alcanza.</p>
+        <p v-if="avisoRecibido" class="error" role="alert">{{ avisoRecibido }}</p>
+        <p v-else-if="excesivo" class="error">El efectivo recibido es demasiado alto. Revisa el monto.</p>
+        <p v-else-if="texto !== '' && !recibidoValido" class="error">El efectivo recibido no alcanza.</p>
       </template>
 
       <p v-else class="suave">Cobra el monto exacto en la máquina de tarjetas y confirma.</p>
@@ -81,7 +103,8 @@ function confirmar() {
         <button type="button" class="secundario" :disabled="procesando" @click="emit('cerrar')">
           Volver
         </button>
-        <button type="submit" :disabled="!puedeConfirmar">
+        <!-- Con un monto excesivo sigue activo: si no, el Enter del lector no llegaría a confirmar(). -->
+        <button type="submit" :disabled="!puedeConfirmar && (procesando || !excesivo)">
           {{ procesando ? 'Registrando…' : 'Confirmar venta' }}
         </button>
       </div>

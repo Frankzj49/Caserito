@@ -1,18 +1,23 @@
 import { describe, expect, it } from 'vitest'
 import {
+  MARGEN_RECIBIDO,
   agregarAlCarro,
   aplicarDescuento,
+  buscarPorCodigo,
   cambiarCantidad,
   cambiarPrecioLinea,
   efectivoEsperado,
+  interpretarCantidad,
   numeroDeVenta,
   quitarDelCarro,
+  recibidoExcesivo,
   resumenDeMovimientos,
   resumenDeVentas,
   subtotalDeLinea,
   totalesDeCarro,
   vueltoDe,
 } from '../../src/utils/venta'
+import { normalizarEntrada } from '../../src/utils/monto'
 
 const bebida = { id: 'p1', nombre: 'Bebida', precio: 1800, codigos: ['7800000000011'] }
 const pan = { id: 'p2', nombre: 'Pan batido', precio: 300, codigos: ['INT-000001'] }
@@ -81,6 +86,53 @@ describe('Carro y totales', () => {
   it('el vuelto es lo recibido menos el total', () => {
     expect(vueltoDe(4500, 5000)).toBe(500)
     expect(vueltoDe(4500, 4500)).toBe(0)
+  })
+})
+
+describe('Tope del efectivo recibido', () => {
+  it('acepta el pago exacto y hasta el total más el margen', () => {
+    expect(recibidoExcesivo(4500, 4500)).toBe(false)
+    expect(recibidoExcesivo(4500, 20000)).toBe(false)
+    expect(recibidoExcesivo(4500, 4500 + MARGEN_RECIBIDO)).toBe(false)
+  })
+
+  it('rechaza desde un peso por encima del margen', () => {
+    expect(recibidoExcesivo(4500, 4500 + MARGEN_RECIBIDO + 1)).toBe(true)
+  })
+
+  it('rechaza un código de 13 cifras, también recortado por el campo o pegado a otro monto', () => {
+    expect(recibidoExcesivo(4500, 7800000000011)).toBe(true)
+    expect(recibidoExcesivo(4500, normalizarEntrada('7800000000011'))).toBe(true)
+    expect(recibidoExcesivo(4500, normalizarEntrada('50007800000000011'))).toBe(true)
+  })
+
+  it('un campo vacío no cuenta como excesivo', () => {
+    expect(recibidoExcesivo(4500, NaN)).toBe(false)
+  })
+})
+
+describe('Lectura de códigos', () => {
+  const corto = { id: 'p3', nombre: 'Chicle', precio: 100, codigos: ['00001234'] }
+  const productos = [bebida, pan, corto, { id: 'p4', nombre: 'Sin códigos', precio: 1 }]
+
+  it('busca por código exacto, sin distinguir mayúsculas', () => {
+    expect(buscarPorCodigo(productos, ' int-000001 ')).toBe(pan)
+    expect(buscarPorCodigo(productos, '780000000001')).toBe(null)
+    expect(buscarPorCodigo(productos, '')).toBe(null)
+  })
+
+  it('en Cantidad distingue una cantidad de un código escaneado', () => {
+    expect(interpretarCantidad('12', productos)).toEqual({ cantidad: 12 })
+    expect(interpretarCantidad('9999', productos)).toEqual({ cantidad: 9999 })
+    expect(interpretarCantidad('7800000000011', productos)).toEqual({ producto: bebida })
+    expect(interpretarCantidad('INT-000001', productos)).toEqual({ producto: pan })
+    expect(interpretarCantidad('00001234', productos)).toEqual({ producto: corto })
+  })
+
+  it('en Cantidad rechaza lo que no es cantidad ni código conocido', () => {
+    for (const t of ['', '0', '-1', '1.5', '10000', '7899999999999', 'abc']) {
+      expect(interpretarCantidad(t, productos)).toBe(null)
+    }
   })
 })
 
