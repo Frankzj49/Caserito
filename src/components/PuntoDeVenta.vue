@@ -9,8 +9,10 @@ import {
   MAX_PRECIO,
   agregarAlCarro,
   aplicarDescuento,
+  buscarPorCodigo,
   cambiarCantidad,
   cambiarPrecioLinea,
+  interpretarCantidad,
   quitarDelCarro,
   subtotalDeLinea,
   totalesDeCarro,
@@ -68,6 +70,20 @@ const rapidos = computed(() =>
 const enfocar = () => nextTick(() => entrada.value?.focus())
 onMounted(enfocar)
 
+// Al pulsar un botón (por ejemplo +), el foco queda en él y el Enter del lector lo pulsaría
+// de nuevo. Si se escribe una letra o cifra fuera de un campo, el foco pasa al buscador
+// antes de que el carácter se escriba, así que el código llega completo.
+function alTeclear(evento) {
+  if (evento.key.length !== 1 || !/[\p{L}\p{N}]/u.test(evento.key)) return
+  if (evento.ctrlKey || evento.altKey || evento.metaKey) return
+  if (evento.target.closest?.('input, textarea, select, [contenteditable]')) return
+  if (document.querySelector('.modal')) return // también las ventanas de CajaView
+  entrada.value?.focus()
+  entrada.value?.select() // reemplaza un texto a medio escribir en vez de pegarle el código
+}
+onMounted(() => document.addEventListener('keydown', alTeclear))
+onUnmounted(() => document.removeEventListener('keydown', alTeclear))
+
 // La vista de caja necesita saber si hay una venta en curso (no se puede cambiar de
 // empleado ni cerrar el turno a mitad de una venta).
 watch(
@@ -115,9 +131,8 @@ function agregar(p) {
 
 // Enter: con un lector de códigos, el código llega seguido de Enter.
 function alEnter() {
-  const t = buscar.value.trim().toLowerCase()
-  if (!t) return
-  const exacto = activos.value.find((p) => (p.codigos ?? []).some((c) => c.toLowerCase() === t))
+  if (!buscar.value.trim()) return
+  const exacto = buscarPorCodigo(activos.value, buscar.value)
   const elegido = exacto ?? (resultados.value.length === 1 ? resultados.value[0] : null)
   if (elegido) agregar(elegido)
   else aviso.value = resultados.value.length ? 'Elige un producto de la lista.' : 'No se encontró ningún producto.'
@@ -130,10 +145,21 @@ function modificarCantidad(linea, nueva) {
   return cambio
 }
 
+const CANTIDAD_NO_VALIDA = 'Cantidad no válida: escribe un número entre 1 y 9.999.'
+
 function cantidadManual(linea, evento) {
-  const n = Number(evento.target.value)
-  if (!modificarCantidad(linea, n)) {
-    evento.target.value = linea.cantidad // valor inválido o sin cambios: se restaura
+  const campo = evento.target
+  const leido = interpretarCantidad(campo.value, activos.value)
+  if (leido?.cantidad) {
+    if (aviso.value === CANTIDAD_NO_VALIDA) aviso.value = ''
+    modificarCantidad(linea, leido.cantidad)
+  }
+  campo.value = linea.cantidad // un código o un valor inválido no cambia la cantidad
+  if (leido?.producto) agregar(leido.producto)
+  else {
+    if (!leido) aviso.value = CANTIDAD_NO_VALIDA
+    // Tras Enter el cursor sigue aquí: se selecciona para que lo próximo reemplace el valor.
+    if (document.activeElement === campo) campo.select()
   }
 }
 
@@ -408,10 +434,13 @@ async function confirmarCobro({ metodo, recibido }) {
               <button type="button" class="secundario chico" aria-label="Menos" @click="sumar(l, -1)">−</button>
               <input
                 :value="l.cantidad"
-                type="number"
-                min="1"
-                step="1"
+                type="text"
+                inputmode="numeric"
+                autocomplete="off"
                 aria-label="Cantidad"
+                @focus="$event.target.select()"
+                @click="$event.target.select()"
+                @keydown.enter.prevent="cantidadManual(l, $event)"
                 @change="cantidadManual(l, $event)"
               />
               <button type="button" class="secundario chico" aria-label="Más" @click="sumar(l, 1)">+</button>
