@@ -30,7 +30,8 @@ Caserito busca que un minimarket o negocio de barrio pueda llevar su inventario 
 - Ventas del turno y cierre de turno con conteo de efectivo y diferencia.
 - Operaciones que requieren la aprobación del administrador: quitar productos o vaciar el carro, descuentos en pesos sobre un producto, cambio de precio en la venta y anulación de ventas del turno. La caja espera la respuesta en tiempo real. Si cambia la cantidad de un producto con descuento, el descuento se quita y hay que pedirlo de nuevo. La caja puede cancelar una solicitud pendiente, y si se recarga mientras espera una anulación, retoma la espera.
 - Venta por peso: al elegir el producto se pide el peso en kilos (hasta 50 kg por línea) y se muestra el importe.
-- Protecciones con el lector: no se registra un efectivo recibido que supere el total en más de $100.000, y un código escaneado en el campo Cantidad agrega el producto sin cambiar la cantidad.
+- Protecciones con el lector: no se registra un efectivo recibido que supere el total en más de $50.000, y un código escaneado en el campo Cantidad agrega el producto sin cambiar la cantidad.
+- Sin Internet: la caja no cobra si el equipo no tiene red. Si hay red local pero no llega a Internet, la venta queda guardada en el navegador, la barra muestra «N ventas sin enviar» y se envía sola al volver la conexión (no uses ventanas de incógnito en la caja).
 - Con una venta en curso no se puede cambiar de empleado, cerrar el turno ni cerrar sesión, y el navegador avisa antes de recargar o cerrar la pestaña.
 - Accesibilidad: búsqueda sin tildes, resultados que se recorren con las flechas, foco más visible y botones más grandes en pantallas táctiles.
 - Después de 5 PIN incorrectos seguidos, el teclado se bloquea 30 segundos.

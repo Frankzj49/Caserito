@@ -61,6 +61,21 @@ const {
 } = useAutorizacion()
 const enLinea = ref(navigator.onLine)
 
+// Ventas guardadas en este navegador que el servidor todavía no confirma (sin Internet).
+// Se muestran solo si siguen así más de unos segundos: al vender con conexión normal la
+// confirmación tarda una fracción de segundo y el aviso parpadearía.
+const ventasPendientes = ref(0)
+const ventasPendientesVisibles = ref(0)
+let temporizadorPendientes = null
+watch(ventasPendientes, (n) => {
+  clearTimeout(temporizadorPendientes)
+  if (n === 0) {
+    ventasPendientesVisibles.value = 0
+    return
+  }
+  temporizadorPendientes = setTimeout(() => (ventasPendientesVisibles.value = n), 3000)
+})
+
 const { items: empleados } = useColeccion('empleados')
 const { items: productos, cargando: cargandoProductos } = useColeccion('productos')
 
@@ -177,6 +192,7 @@ onUnmounted(() => {
   window.removeEventListener('online', alCambiarConexion)
   window.removeEventListener('offline', alCambiarConexion)
   window.removeEventListener('beforeunload', avisarAlSalir)
+  clearTimeout(temporizadorPendientes)
   cancelar.forEach((c) => c())
   cancelarTurno.forEach((c) => c())
 })
@@ -189,6 +205,7 @@ watch(
     cancelarTurno = []
     ventasTurno.value = []
     movimientosTurno.value = []
+    ventasPendientes.value = 0
     if (!id) {
       empleadoActual.value = null
       return
@@ -201,11 +218,12 @@ watch(
         where('turnoId', '==', id),
       )
     cancelarTurno = [
-      onSnapshot(delTurno('ventas'), (snap) => {
+      onSnapshot(delTurno('ventas'), { includeMetadataChanges: true }, (snap) => {
         ventasTurno.value = snap.docs.map((d) => ({
           id: d.id,
           ...d.data({ serverTimestamps: 'estimate' }),
         }))
+        ventasPendientes.value = snap.docs.filter((d) => d.metadata.hasPendingWrites).length
       }),
       onSnapshot(delTurno('movimientosEfectivo'), (snap) => {
         movimientosTurno.value = snap.docs.map((d) => ({ id: d.id, ...d.data() }))
@@ -452,6 +470,14 @@ async function salir() {
       </template>
 
       <span v-if="!enLinea" class="insignia off">Sin conexión</span>
+      <span
+        v-if="ventasPendientesVisibles > 0"
+        class="insignia off"
+        role="status"
+        title="Quedaron guardadas en este equipo y se enviarán solas al volver Internet. No cierres este navegador ni uses una ventana de incógnito."
+      >
+        {{ ventasPendientesVisibles }} {{ ventasPendientesVisibles === 1 ? 'venta' : 'ventas' }} sin enviar
+      </span>
       <button class="secundario chico" @click="salir">Cerrar sesión</button>
     </header>
 

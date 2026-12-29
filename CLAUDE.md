@@ -14,6 +14,7 @@ La persona que lo desarrolla es analista programador (JavaScript, HTML/CSS, Pyth
 6. **Antes de una etapa grande:** propone el alcance y haz las preguntas de negocio necesarias antes de escribir mucho código.
 7. Si otra herramienta o IA hizo cambios, no los asumas: revisa el código y las bitácoras.
 8. No des por hecho que algo funciona sin comprobarlo: ejecuta las pruebas (ver "Verificación") y di con honestidad qué pudiste comprobar y qué no.
+9. **Antes de empezar cualquier trabajo, mira qué hay en GitHub.** En este repositorio trabajan varias sesiones de Claude a la vez (en el computador, en Claude Code y en claude.ai) y ninguna ve lo que hace la otra: ya se duplicó una etapa completa y dos bitácoras quedaron con el mismo número. Ejecuta `git fetch origin`, mira `git log --oneline HEAD..origin/main`, `git branch -r` y los Pull Requests abiertos (`gh pr list`). Si algo toca lo mismo que vas a hacer, avisa a la persona antes de escribir código. Parte siempre de `origin/main` actualizado, trabaja en una rama propia y numera la bitácora con el siguiente número libre de `docs/bitacoras/`. Nunca uses `git push --force` para resolver un push rechazado: investiga primero qué hay en el remoto.
 
 ## Pila tecnológica
 
@@ -88,8 +89,8 @@ Dos roles: **`admin`** (correo y contraseña reales) y **`caja`** (una cuenta de
 - **Número de venta por caja** (`C1-0001`).
 - **Comprobante interno**, no boleta tributaria (la boleta la emite la máquina de tarjetas). No usar la palabra "boleta" en la interfaz.
 - **Autorizaciones del administrador** (aprobación remota en tiempo real): quitar producto/vaciar carro, descuento en pesos sobre un producto, cambio de precio en la venta, anular venta. Cada aprobación vale **10 minutos**. Solo se anulan ventas del **turno actual**. Cambiar cantidad es libre (mínimo 1) y queda registrado, pero **quita el descuento de esa línea** (también al volver a escanear el producto): se aprobó para otra cantidad y hay que pedirlo de nuevo. Al vaciarse el carro empieza una venta nueva: no arrastra cambios, productos quitados ni autorizaciones. La caja puede **cancelar** su solicitud mientras esté pendiente (el administrador ya no podrá aprobarla). Si se recarga la caja mientras espera una **anulación**, la espera se retoma sin reiniciar los 10 minutos; las solicitudes del carro no se retoman, porque el carro se pierde al recargar.
-- **Lector de códigos en la caja**: el efectivo recibido no puede superar el total en más de **$100.000** (`MARGEN_RECIBIDO`), para no registrar un código escaneado como si fuera dinero. Un código escaneado en el campo Cantidad agrega el producto y no cambia la cantidad. Con una venta en curso no se puede cerrar sesión, y el navegador avisa al recargar o cerrar la pestaña.
-- **Sin modo sin conexión** en la primera versión.
+- **Lector de códigos en la caja**: el efectivo recibido no puede superar el total en más de **$50.000** (`MARGEN_RECIBIDO`; el billete mayor es de $20.000), para no registrar un código escaneado como si fuera dinero. Un código escaneado en el campo Cantidad agrega el producto y no cambia la cantidad. Con una venta en curso no se puede cerrar sesión, y el navegador avisa al recargar o cerrar la pestaña.
+- **Sin modo sin conexión** en la primera versión. Si el equipo no tiene red, la caja bloquea el cobro. Si hay red local pero no llega a Internet, la venta queda guardada en el navegador de la caja, avisa a los 15 segundos que no se repita y se envía sola al volver Internet (incluso si se cierra y se reabre el navegador); mientras tanto la barra muestra «N ventas sin enviar» y el administrador no la ve en su panel. Esas ventas se pierden si se usa una ventana de incógnito, se borran los datos del navegador o se cambia de equipo antes de sincronizar.
 - La caja solo ve el inventario; solo el administrador crea cuentas de caja y empleados. Altas de locales y administradores no se hacen desde la app.
 
 ## Seguridad: lo que hay que respetar
@@ -123,7 +124,7 @@ Dos roles: **`admin`** (correo y contraseña reales) y **`caja`** (una cuenta de
 
 ## Estado y hoja de ruta
 
-**Hecho:** login con roles; panel admin (resumen, productos con ajuste de stock, categorías, proveedores, cajas, empleados, notificaciones, autorizaciones); pantalla de caja (PIN, turno, venta, cobro, comprobante, retiros e ingresos, cierre, descuentos, cambio de precio, anulación). La etapa de autorizaciones se probó con dos ventanas (navegador automatizado y emuladores).
+**Hecho:** login con roles; panel admin (resumen, productos con ajuste de stock, categorías, proveedores, cajas, empleados, notificaciones, autorizaciones); pantalla de caja (PIN, turno, venta, cobro, comprobante, retiros e ingresos, cierre, descuentos, cambio de precio, anulación). La etapa de autorizaciones se probó con dos ventanas (navegador automatizado y emuladores). Aviso «N ventas sin enviar» en la barra de la caja y margen del efectivo en $50.000 (rama `feature/ventas-sin-enviar`).
 
 **Pendiente:** dashboard completo (ventas del día, gráficos de 7 días y por hora con CSS puro, más vendidos, estado de cajas, períodos); importación del inventario por CSV; imágenes de productos (por evaluar); aviso sonoro de solicitudes; endurecer en reglas descuentos y cambios de precio; modo sin conexión (futuro).
 
