@@ -30,3 +30,13 @@ export function posicionDelCursor(textoFormateado, digitosAntes) {
   }
   return pos
 }
+
+// Montos a partir de los cuales la caja pide confirmar antes de guardar. Un lector de códigos de barras
+// "escribe" cifras muy rápido y termina con Enter: si el cursor estaba en un campo de dinero, puede dejar
+// un monto absurdo y enviarlo solo. Pedir confirmación (con el foco en "Revisar") lo detiene.
+export const LIMITE_DIFERENCIA_CIERRE = 50_000 // diferencia entre lo contado y lo esperado (igual que el margen del cobro)
+export const LIMITE_EFECTIVO_INICIAL = 100_000 // efectivo con el que se abre el turno
+export const LIMITE_MOVIMIENTO = 100_000 // retiro o ingreso de efectivo
+
+// ¿El monto (o la diferencia, con su signo) supera el límite? Vacío o no numérico: no.
+export const montoExcede = (monto, limite) => Number.isFinite(monto) && Math.abs(monto) > limite

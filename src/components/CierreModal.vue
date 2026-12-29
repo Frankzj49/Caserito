@@ -1,10 +1,12 @@
 <script setup>
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { doc, serverTimestamp, writeBatch } from 'firebase/firestore'
 import { db } from '../firebase'
 import { useAuthStore } from '../stores/auth'
 import { registrarActividad } from '../utils/actividad'
 import { formatoCLP } from '../utils/formato'
+import { LIMITE_DIFERENCIA_CIERRE, montoExcede } from '../utils/monto'
+import ConfirmarMonto from './ConfirmarMonto.vue'
 import InputMonto from './InputMonto.vue'
 import Ventana from './Ventana.vue'
 
@@ -25,18 +27,26 @@ const texto = ref('')
 onMounted(() => campoContado.value?.focus())
 const error = ref('')
 const guardando = ref(false)
+const revisando = ref(false) // diferencia muy grande: se pide confirmar antes de cerrar
+watch(texto, () => (revisando.value = false))
 
 const contado = computed(() => (texto.value === '' ? NaN : Number(texto.value)))
 const contadoValido = computed(() => Number.isInteger(contado.value) && contado.value >= 0)
 const diferencia = computed(() => (contadoValido.value ? contado.value - props.esperado : null))
 
-async function cerrarTurno() {
+async function cerrarTurno(confirmado = false) {
+  if (revisando.value && !confirmado) return // un Enter suelto no confirma
   error.value = ''
   if (!contadoValido.value) {
     error.value = 'Ingresa el efectivo contado (un número entero, 0 o mayor).'
     return
   }
   const dif = diferencia.value
+  if (!confirmado && montoExcede(dif, LIMITE_DIFERENCIA_CIERRE)) {
+    revisando.value = true
+    return
+  }
+  revisando.value = false
 
   guardando.value = true
   try {
@@ -77,11 +87,21 @@ async function cerrarTurno() {
     guardando.value = false
   }
 }
+const mensajeRevision = computed(() =>
+  diferencia.value === null
+    ? ''
+    : `La diferencia es de ${formatoCLP(Math.abs(diferencia.value))} (${diferencia.value > 0 ? 'sobran' : 'faltan'}). Comprueba que el efectivo contado esté bien escrito.`
+)
+
+function revisarMonto() {
+  revisando.value = false
+  campoContado.value?.focus()
+}
 </script>
 
 <template>
   <Ventana aria-labelledby="titulo-cierre" cerrar-con-fondo :bloqueada="guardando" @cerrar="emit('cerrar')">
-    <form @submit.prevent="cerrarTurno">
+    <form @submit.prevent="cerrarTurno()">
       <h2 id="titulo-cierre">Cerrar turno</h2>
 
       <table class="tabla-comprobante">
@@ -108,7 +128,8 @@ async function cerrarTurno() {
       </p>
 
       <p v-if="error" class="error" role="alert">{{ error }}</p>
-      <div class="acciones">
+      <ConfirmarMonto v-if="revisando" :mensaje="mensajeRevision" @revisar="revisarMonto" @confirmar="cerrarTurno(true)" />
+      <div v-else class="acciones">
         <button type="button" class="secundario" @click="emit('cerrar')">Cancelar</button>
         <button type="submit" :disabled="guardando">{{ guardando ? 'Cerrando…' : 'Cerrar turno' }}</button>
       </div>

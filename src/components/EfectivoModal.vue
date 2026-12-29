@@ -1,10 +1,12 @@
 <script setup>
-import { ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { collection, doc, serverTimestamp, writeBatch } from 'firebase/firestore'
 import { db } from '../firebase'
 import { useAuthStore } from '../stores/auth'
 import { registrarActividad } from '../utils/actividad'
 import { formatoCLP } from '../utils/formato'
+import { LIMITE_MOVIMIENTO, montoExcede } from '../utils/monto'
+import ConfirmarMonto from './ConfirmarMonto.vue'
 import InputMonto from './InputMonto.vue'
 import Ventana from './Ventana.vue'
 
@@ -21,8 +23,12 @@ const monto = ref('')
 const motivo = ref('')
 const error = ref('')
 const guardando = ref(false)
+const campoMonto = ref(null)
+const revisando = ref(false) // monto muy alto: se pide confirmar antes de guardar
+watch(monto, () => (revisando.value = false))
 
-async function guardar() {
+async function guardar(confirmado = false) {
+  if (revisando.value && !confirmado) return // un Enter suelto no confirma
   error.value = ''
   const n = monto.value === '' ? NaN : Number(monto.value)
   if (!Number.isInteger(n) || n <= 0) {
@@ -34,6 +40,12 @@ async function guardar() {
     error.value = 'Indica el motivo del retiro.'
     return
   }
+
+  if (!confirmado && montoExcede(n, LIMITE_MOVIMIENTO)) {
+    revisando.value = true
+    return
+  }
+  revisando.value = false
 
   guardando.value = true
   try {
@@ -66,11 +78,17 @@ async function guardar() {
     guardando.value = false
   }
 }
+const mensajeRevision = computed(() => `${tipo.value === 'retiro' ? 'El retiro' : 'El ingreso'} es de ${formatoCLP(Number(monto.value))}, más alto de lo habitual. Comprueba que esté bien escrito.`)
+
+function revisarMonto() {
+  revisando.value = false
+  campoMonto.value?.focus()
+}
 </script>
 
 <template>
   <Ventana aria-labelledby="titulo-efectivo" cerrar-con-fondo :bloqueada="guardando" @cerrar="emit('cerrar')">
-    <form @submit.prevent="guardar">
+    <form @submit.prevent="guardar()">
       <h2 id="titulo-efectivo">Retiro o ingreso de efectivo</h2>
 
       <fieldset class="opciones">
@@ -80,13 +98,14 @@ async function guardar() {
       </fieldset>
 
       <label for="ef-monto">Monto</label>
-      <InputMonto id="ef-monto" v-model="monto" required />
+      <InputMonto id="ef-monto" ref="campoMonto" v-model="monto" required />
 
       <label for="ef-motivo">Motivo {{ tipo === 'retiro' ? '' : '(opcional)' }}</label>
       <input id="ef-motivo" v-model="motivo" type="text" maxlength="120" :required="tipo === 'retiro'" />
 
       <p v-if="error" class="error" role="alert">{{ error }}</p>
-      <div class="acciones">
+      <ConfirmarMonto v-if="revisando" :mensaje="mensajeRevision" @revisar="revisarMonto" @confirmar="guardar(true)" />
+      <div v-else class="acciones">
         <button type="button" class="secundario" @click="emit('cerrar')">Cancelar</button>
         <button type="submit" :disabled="guardando">{{ guardando ? 'Guardando…' : 'Guardar' }}</button>
       </div>
