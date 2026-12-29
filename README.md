@@ -94,6 +94,18 @@ PIN de los empleados: Ana Pérez `1111` y Luis Soto `2222`.
 | `npm run test:rules` | Pruebas de las reglas de seguridad (requiere los emuladores encendidos) |
 | `npm run test:unit` | Pruebas de la lógica de ventas, de cantidades y pesos, de montos y de la búsqueda sin tildes |
 
+## Demo pública (proyecto `caserito-demo`)
+
+Proyecto de Firebase aparte, con datos ficticios. Una vez: copiar `.env.demo.example` como `.env.demo.local` y descargar la clave de servicio de `caserito-demo` (guardarla **fuera del repositorio**).
+
+```bash
+npm run build:demo
+firebase deploy --config firebase.demo.json --project caserito-demo
+# Cargar o restaurar los datos (borra todo lo de la demo). En PowerShell:
+$env:GOOGLE_APPLICATION_CREDENTIALS="C:\claves\caserito-demo.json"
+npm run demo:restaurar
+```
+
 ## Estructura
 
 ```

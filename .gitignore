@@ -1,11 +1,13 @@
 # Dependencias y compilación
 node_modules/
 dist/
+dist-demo/
 
 # Variables de entorno (la plantilla .env.example SÍ se versiona)
 .env
 .env.*
 !.env.example
+!.env.demo.example
 
 # Firebase
 .firebase/

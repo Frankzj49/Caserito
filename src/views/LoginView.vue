@@ -14,6 +14,15 @@ const enviando = ref(false)
 
 auth.error = ''
 
+// Solo en la compilación de la demo pública (.env.demo.local).
+const esDemo = import.meta.env.VITE_DEMO === 'true'
+
+function entrarDemo(cuenta) {
+  email.value = `${cuenta}@demo.test`
+  clave.value = 'Demo1234!'
+  return entrar()
+}
+
 async function entrar() {
   enviando.value = true
   const perfil = await auth.iniciarSesion(email.value.trim(), clave.value)
@@ -30,6 +39,17 @@ async function entrar() {
 
       <p v-if="usarEmuladores" class="aviso">Modo desarrollo: emuladores locales</p>
 
+      <div v-if="esDemo" class="accesos-demo">
+        <p class="aviso">Demo con datos ficticios. Lo que hagas lo pueden ver otros visitantes.</p>
+        <button type="button" :disabled="enviando" @click="entrarDemo('admin')">
+          Entrar como administrador
+        </button>
+        <button type="button" class="secundario" :disabled="enviando" @click="entrarDemo('caja1')">
+          Entrar a la caja
+        </button>
+        <p class="sub">PIN de la caja: 1111 o 2222</p>
+      </div>
+
       <label for="email">Correo</label>
       <input id="email" v-model="email" type="email" autocomplete="username" required />
 
@@ -44,3 +64,11 @@ async function entrar() {
     </form>
   </main>
 </template>
+
+<style scoped>
+.accesos-demo {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+</style>

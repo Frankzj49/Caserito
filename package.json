@@ -10,7 +10,9 @@
     "emulators": "firebase emulators:start",
     "test:rules": "vitest run tests/rules --testTimeout=20000",
     "seed": "node scripts/seed-emulador.js",
-    "test:unit": "vitest run tests/unit"
+    "test:unit": "vitest run tests/unit",
+    "build:demo": "vite build --mode demo --outDir dist-demo",
+    "demo:restaurar": "node scripts/seed-demo.js"
   },
   "dependencies": {
     "firebase": "^13.1.0",
