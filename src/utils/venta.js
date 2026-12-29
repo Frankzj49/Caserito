@@ -9,7 +9,7 @@ export const MAX_PRECIO = 99_999_999
 export const MAX_CANTIDAD = 9999
 // Vuelto máximo razonable. Un código de barras leído por error en «Efectivo recibido»
 // supera de lejos este margen, y así no se registra como si fuera dinero.
-export const MARGEN_RECIBIDO = 100_000
+export const MARGEN_RECIBIDO = 50_000 // el billete mayor es de $20.000: este margen deja holgura a pagos reales
 
 // Precio × cantidad de una línea, sin descuento. Si se vende por peso, la cantidad son gramos.
 export const brutoDeLinea = (l) => importe(l.precio, l.cantidad, l.porPeso)
