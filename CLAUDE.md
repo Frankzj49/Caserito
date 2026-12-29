@@ -31,7 +31,7 @@ La persona que lo desarrolla es analista programador (JavaScript, HTML/CSS, Pyth
 | `npm run emulators` | Emuladores: Auth 9099, Firestore 8080, Hosting 5000, panel 4000 |
 | `npm run seed` | Carga el local de ejemplo en los emuladores (fuerza los emuladores; nunca toca producción) |
 | `npm run test:rules` | Pruebas de las reglas de seguridad (**requiere los emuladores encendidos**) |
-| `npm run test:unit` | Pruebas de la lógica pura (ventas, montos) |
+| `npm run test:unit` | Pruebas de la lógica pura (ventas, montos, búsqueda) |
 
 Cuentas de ejemplo (solo emulador): `admin@demo.test`, `caja1@demo.test`, `caja2@demo.test`, contraseña `Demo1234!`. PIN de empleados: Ana Pérez `1111`, Luis Soto `2222`. Los datos del emulador se pierden al apagarlo: repetir `npm run seed`.
 
@@ -47,7 +47,7 @@ src/
   router/       Rutas y guardas por rol
   stores/       Pinia: auth (sesión y perfil) y notificaciones
   styles/       CSS propio
-  utils/        Lógica pura y de negocio: venta, monto, pin, accesos, actividad, tiempo…
+  utils/        Lógica pura y de negocio: venta, monto, texto, pin, accesos, actividad, tiempo…
   views/        LoginView, CajaView y views/admin/*
   marca.js      Nombre del producto (único lugar)
 tests/rules/    Pruebas de firestore.rules
@@ -110,7 +110,7 @@ Dos roles: **`admin`** (correo y contraseña reales) y **`caja`** (una cuenta de
 
 ## Verificación antes de dar algo por terminado
 
-1. `npm run test:unit` y, con emuladores encendidos, `npm run test:rules` (hoy 119 pruebas de reglas y 27 unitarias; deben pasar todas).
+1. `npm run test:unit` y, con emuladores encendidos, `npm run test:rules` (hoy 119 pruebas de reglas y 34 unitarias; deben pasar todas).
 2. `npm run build` sin errores.
 3. Probar el flujo en el navegador con `npm run seed` (admin en ventana normal, caja en incógnito: comparten sesión).
 4. Las líneas `PERMISSION_DENIED` en la salida de las pruebas de reglas son **normales** (pruebas de "no debe poder"); importa el resumen final.
