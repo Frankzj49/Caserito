@@ -70,18 +70,6 @@ const rapidos = computed(() =>
 const enfocar = () => nextTick(() => entrada.value?.focus())
 onMounted(enfocar)
 
-// Deja a la vista la línea recién agregada. Se mueve solo la lista, nunca la página.
-async function mostrarLinea(productoId) {
-  await nextTick()
-  const ul = lista.value
-  const li = ul?.children[carro.value.findIndex((l) => l.productoId === productoId)]
-  if (!li) return
-  const caja = ul.getBoundingClientRect()
-  const linea = li.getBoundingClientRect()
-  if (linea.bottom > caja.bottom) ul.scrollTop += linea.bottom - caja.bottom
-  else if (linea.top < caja.top) ul.scrollTop -= caja.top - linea.top
-}
-
 // La vista de caja necesita saber si hay una venta en curso (no se puede cambiar de
 // empleado ni cerrar el turno a mitad de una venta).
 watch(
@@ -107,6 +95,18 @@ function avisarDescuentoQuitado(linea) {
     (a) => !(a.tipo === 'descuento' && a.productoId === linea.productoId),
   )
   aviso.value = `Cambió la cantidad de «${linea.nombre}»: se quitó su descuento. Si corresponde, pídelo de nuevo.`
+}
+
+// Deja a la vista la línea recién agregada. Se mueve solo la lista, nunca la página.
+async function mostrarLinea(productoId) {
+  await nextTick()
+  const ul = lista.value
+  const li = ul?.children[carro.value.findIndex((l) => l.productoId === productoId)]
+  if (!li) return
+  const caja = ul.getBoundingClientRect()
+  const linea = li.getBoundingClientRect()
+  if (linea.bottom > caja.bottom) ul.scrollTop += linea.bottom - caja.bottom
+  else if (linea.top < caja.top) ul.scrollTop -= caja.top - linea.top
 }
 
 function agregar(p) {
