@@ -1,5 +1,6 @@
 <script setup>
 import { computed } from 'vue'
+import { textoCantidad } from '../utils/cantidad'
 import { formatoCLP } from '../utils/formato'
 import { fechaHora, msDe } from '../utils/fechas'
 import Ventana from './Ventana.vue'
@@ -45,7 +46,8 @@ const fecha = computed(() => fechaHora(msDe(props.venta.createdAt) || Date.now()
         <tbody>
           <tr v-for="(i, n) in venta.items" :key="n">
             <td>
-              {{ i.cantidad }} × {{ i.nombre }}
+              {{ textoCantidad(i.cantidad, i.porPeso) }} × {{ i.nombre }}
+              <template v-if="i.porPeso"><br /><small>{{ formatoCLP(i.precio) }} por kilo</small></template>
               <template v-if="i.descuento"><br /><small>Descuento −{{ formatoCLP(i.descuento) }}</small></template>
             </td>
             <td class="derecha">{{ formatoCLP(i.subtotal) }}</td>

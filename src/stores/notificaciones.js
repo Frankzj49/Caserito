@@ -3,6 +3,7 @@ import { computed, ref } from 'vue'
 import { collection, limit, onSnapshot, orderBy, query, where } from 'firebase/firestore'
 import { db } from '../firebase'
 import { useAuthStore } from './auth'
+import { textoCantidad } from '../utils/cantidad'
 import { VIGENCIA_MS } from '../utils/autorizaciones'
 
 const TIPOS_AUTORIZACION = {
@@ -106,7 +107,7 @@ export const useNotificacionesStore = defineStore('notificaciones', () => {
         id: `reg-${p.id}`,
         tipo: 'stock_descuadre',
         categoria: 'inventario',
-        mensaje: `${p.nombre}: ${-p.stock} vendida(s) sin registro`,
+        mensaje: `${p.nombre}: ${p.porPeso ? `${textoCantidad(-p.stock, true)} vendidos` : `${-p.stock} vendida(s)`} sin registro`,
       })
     }
     for (const p of activos.filter((x) => x.stock >= 0 && x.stock <= x.stockMinimo)) {
@@ -114,7 +115,7 @@ export const useNotificacionesStore = defineStore('notificaciones', () => {
         id: `bajo-${p.id}`,
         tipo: 'stock_bajo',
         categoria: 'inventario',
-        mensaje: `${p.nombre}: quedan ${p.stock} (mínimo ${p.stockMinimo})`,
+        mensaje: `${p.nombre}: quedan ${textoCantidad(p.stock, p.porPeso)} (mínimo ${textoCantidad(p.stockMinimo, p.porPeso)})`,
       })
     }
     for (const a of autorizaciones.value) {

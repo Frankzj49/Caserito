@@ -79,7 +79,8 @@ lote.set(base.collection('proveedores').doc('prov-lacteos'), {
 })
 
 // ---- Productos (precios en pesos chilenos, enteros, IVA incluido)
-// [id, nombre, códigos, precio, stock, stockMínimo, categoría, proveedor]
+// [id, nombre, códigos, precio, stock, stockMínimo, categoría, proveedor, porPeso]
+// Con porPeso, el precio es por kilo y el stock va en gramos.
 const productos = [
   ['p-01', 'Bebida cola 1,5 L', ['7800000000011'], 1800, 24, 6, 'bebidas', 'prov-distribuidora'],
   ['p-02', 'Agua mineral 500 ml', ['7800000000028'], 700, 40, 10, 'bebidas', 'prov-distribuidora'],
@@ -99,11 +100,11 @@ const productos = [
   ['p-16', 'Pan de molde', ['7800000000165'], 2200, 10, 4, 'panaderia', 'prov-distribuidora'],
   // Productos sin código de barras: llevan un código interno
   ['p-17', 'Pan batido (unidad)', ['INT-000001'], 300, 60, 20, 'panaderia', null],
-  ['p-18', 'Fruta de la estación (kg)', ['INT-000002'], 1800, 12, 4, 'abarrotes', null],
+  ['p-18', 'Fruta de la estación', ['INT-000002'], 1800, 12000, 4000, 'abarrotes', null, true],
 ]
-for (const [id, nombre, codigos, precio, stock, stockMinimo, categoriaId, proveedorId] of productos) {
+for (const [id, nombre, codigos, precio, stock, stockMinimo, categoriaId, proveedorId, porPeso = false] of productos) {
   lote.set(base.collection('productos').doc(id), {
-    nombre, codigos, precio, stock, stockMinimo, categoriaId, proveedorId, activo: true,
+    nombre, codigos, precio, stock, stockMinimo, categoriaId, proveedorId, porPeso, activo: true,
   })
 }
 

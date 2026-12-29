@@ -4,6 +4,8 @@ import { collection, doc, increment, serverTimestamp, writeBatch } from 'firebas
 import { db } from '../firebase'
 import { useAuthStore } from '../stores/auth'
 import { registrarActividad } from '../utils/actividad'
+import { leerCantidadDeStock, textoCantidad, textoConUnidad } from '../utils/cantidad'
+import CampoCantidad from './CampoCantidad.vue'
 
 const props = defineProps({
   producto: { type: Object, required: true },
@@ -18,21 +20,24 @@ const error = ref('')
 const guardando = ref(false)
 
 const stockActual = computed(() => props.producto.stock)
+const porPeso = computed(() => props.producto.porPeso === true)
+const texto = (n) => textoCantidad(n, porPeso.value)
 
 async function guardar() {
   error.value = ''
-  const n = cantidad.value === '' ? NaN : Number(cantidad.value)
+  const n = leerCantidadDeStock(cantidad.value, porPeso.value) // null = no válida
+  const formato = porPeso.value ? 'un peso en kilos (hasta 3 decimales)' : 'un número entero'
 
   let delta
   if (modo.value === 'ingreso') {
-    if (!Number.isInteger(n) || n <= 0) {
-      error.value = 'El ingreso debe ser un número entero mayor que 0.'
+    if (!n) {
+      error.value = `El ingreso debe ser ${formato} mayor que 0.`
       return
     }
     delta = n
   } else {
-    if (!Number.isInteger(n) || n < 0) {
-      error.value = 'La cantidad contada debe ser un número entero, 0 o mayor.'
+    if (n === null) {
+      error.value = `La cantidad contada debe ser ${formato}, 0 o mayor.`
       return
     }
     delta = n - stockActual.value
@@ -62,10 +67,10 @@ async function guardar() {
     const nuevo = anterior + delta
     const mensaje =
       modo.value === 'ingreso'
-        ? `Ingreso de ${delta} unidad(es): ${p.nombre}`
+        ? `Ingreso de ${textoConUnidad(delta, porPeso.value)}: ${p.nombre}`
         : anterior < 0
-          ? `Conteo de ${p.nombre}: regularizado (quedan ${nuevo})`
-          : `Conteo de ${p.nombre}: ${anterior} → ${nuevo}`
+          ? `Conteo de ${p.nombre}: regularizado (quedan ${texto(nuevo)})`
+          : `Conteo de ${p.nombre}: ${texto(anterior)} → ${texto(nuevo)}`
     registrarActividad(lote, auth.perfil, {
       tipo: modo.value === 'ingreso' ? 'stock_ingreso' : 'stock_conteo',
       categoria: 'inventario',
@@ -76,7 +81,7 @@ async function guardar() {
       registrarActividad(lote, auth.perfil, {
         tipo: 'stock_bajo',
         categoria: 'inventario',
-        mensaje: `Stock bajo: ${p.nombre} (quedan ${nuevo}, mínimo ${p.stockMinimo})`,
+        mensaje: `Stock bajo: ${p.nombre} (quedan ${texto(nuevo)}, mínimo ${texto(p.stockMinimo)})`,
         entidadId: p.id,
       })
     }
@@ -105,9 +110,9 @@ async function guardar() {
         Stock registrado:
         <template v-if="stockActual < 0">
           <strong class="alerta">Sin stock</strong>
-          <span class="alerta"> ({{ -stockActual }} vendidas sin registro)</span>
+          <span class="alerta"> ({{ texto(-stockActual) }} {{ porPeso ? 'vendidos' : 'vendidas' }} sin registro)</span>
         </template>
-        <strong v-else>{{ stockActual }}</strong>
+        <strong v-else>{{ texto(stockActual) }}</strong>
       </p>
 
       <fieldset class="opciones">
@@ -118,14 +123,15 @@ async function guardar() {
         </label>
         <label class="opcion">
           <input v-model="modo" type="radio" value="ingreso" />
-          Ingreso de mercadería (unidades que llegan)
+          Ingreso de mercadería ({{ porPeso ? 'kilos' : 'unidades' }} que llegan)
         </label>
       </fieldset>
 
       <label for="s-cantidad">
-        {{ modo === 'conteo' ? 'Cantidad contada' : 'Unidades que ingresan' }}
+        {{ modo === 'conteo' ? 'Cantidad contada' : porPeso ? 'Peso que ingresa' : 'Unidades que ingresan' }}
+        <template v-if="porPeso"> (kilos)</template>
       </label>
-      <input id="s-cantidad" v-model="cantidad" type="number" min="0" step="1" required />
+      <CampoCantidad id="s-cantidad" v-model="cantidad" :por-peso="porPeso" required />
 
       <label for="s-motivo">Motivo (opcional)</label>
       <input id="s-motivo" v-model="motivo" type="text" />

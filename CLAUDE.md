@@ -47,13 +47,13 @@ src/
   router/       Rutas y guardas por rol
   stores/       Pinia: auth (sesión y perfil) y notificaciones
   styles/       CSS propio
-  utils/        Lógica pura y de negocio: venta, monto, texto, pin, accesos, actividad, tiempo…
+  utils/        Lógica pura y de negocio: venta, cantidad, monto, texto, pin, accesos, actividad, tiempo…
   views/        LoginView, CajaView y views/admin/*
   marca.js      Nombre del producto (único lugar)
 tests/rules/    Pruebas de firestore.rules
 tests/unit/     Pruebas de la lógica pura
 scripts/seed-emulador.js
-docs/bitacoras/ Bitácoras de decisiones (Word 01–15)
+docs/bitacoras/ Bitácoras de decisiones (Word 01–16)
 firestore.rules
 ```
 
@@ -68,7 +68,7 @@ Dos roles: **`admin`** (correo y contraseña reales) y **`caja`** (una cuenta de
 | `usuarios/{uid}` | `localId`, `rol`, `cajaId` (cajas), `nombre`, `activo` |
 | `locales/{id}/cajas` | nombre, prefijo (C1…), cuenta de acceso, `activa`, `secuenciaVenta` |
 | `…/empleados` | nombre, hash del PIN (PBKDF2-SHA256, 100.000 iteraciones, sal propia), `activo` |
-| `…/productos` | nombre, `codigos[]` (barras o internos `INT-000001`), precio, stock, stock mínimo, categoría, proveedor |
+| `…/productos` | nombre, `codigos[]` (barras o internos `INT-000001`), precio, stock, stock mínimo, categoría, proveedor, `porPeso` (si es `true`: precio por kilo y stock en gramos) |
 | `…/categorias`, `…/proveedores` | listas administradas |
 | `…/turnos` | caja, estado (abierto/cerrado), monto inicial, empleado, cierre y resumen |
 | `…/ventas` | inmutables; número (C1-0001), líneas, neto, IVA, total, método de pago, estado (completada/anulada), autorizaciones |
@@ -81,6 +81,7 @@ Dos roles: **`admin`** (correo y contraseña reales) y **`caja`** (una cuenta de
 
 - **Montos: pesos chilenos enteros.** Los **precios ya incluyen IVA (19 %)**: el IVA se *extrae* (`neto = round(total / 1,19)`), no se suma. Sin redondeo automático del efectivo.
 - **Cada producto tiene siempre un código** (barras o interno autogenerado); id de documento estable + lista de códigos. Unicidad validada en la aplicación.
+- **Venta por peso** (`porPeso: true`, fruta y verdura): el precio es por kilo y toda cantidad (stock, mínimo, carro, venta, movimientos) se guarda en **gramos enteros**; en pantalla siempre se ven kilos. El importe se redondea al peso más cercano. Tope de **50 kg** por línea (`MAX_GRAMOS`). `porPeso` se elige al crear el producto y **no se cambia después** (mezclaría unidades con gramos). El cajero escribe el peso; no hay balanza conectada.
 - **El stock puede quedar negativo** (se vende igual). Un negativo es un descuadre, no mercadería: se muestra como "vendidas sin registro" / "Sin stock", **nunca como cantidad negativa**. Se regulariza con conteo físico.
 - **Cajas y empleados no se borran, solo se desactivan.** Las ventas no se editan; solo se anulan.
 - **Turno:** apertura con efectivo inicial y PIN; cierre con conteo. Efectivo esperado = inicial + ventas en efectivo + ingresos − retiros (anuladas excluidas). La diferencia se registra y avisa, no bloquea el cierre.
@@ -103,6 +104,7 @@ Dos roles: **`admin`** (correo y contraseña reales) y **`caja`** (una cuenta de
 
 - Vue 3 con `<script setup>`. Sin TypeScript, sin librerías de componentes ni de gráficos.
 - **Dinero:** mostrar con `formatoCLP`; capturar con `InputMonto` (muestra `$` y puntos de miles). Lógica numérica en `utils/venta.js` y `utils/monto.js`, sin dependencias de Firebase ni Vue.
+- **Cantidades:** mostrar con `textoCantidad(cantidad, porPeso)` y calcular con `importe(precio, cantidad, porPeso)` (`utils/cantidad.js`); nunca `precio * cantidad` a mano. En formularios de stock, `CampoCantidad`.
 - **Tiempo real:** `useColeccion('nombre')`. Evita consultas sin límite (en ventas, siempre por rango y con `limit`).
 - **Ventanas de la caja:** usar `Ventana.vue` (`<dialog>` nativo: Tab no se escapa, Escape cierra, el foco vuelve). Pasar `bloqueada` mientras se guarda algo. Las del panel de administración aún usan `.fondo-modal`.
 - **Colores de accesibilidad** en `base.css`: `--color-foco` y `--color-borde-campo` deben mantener al menos 3:1 sobre el fondo; `--color-borde` es solo decorativo.
@@ -113,7 +115,7 @@ Dos roles: **`admin`** (correo y contraseña reales) y **`caja`** (una cuenta de
 
 ## Verificación antes de dar algo por terminado
 
-1. `npm run test:unit` y, con emuladores encendidos, `npm run test:rules` (hoy 119 pruebas de reglas y 45 unitarias; deben pasar todas).
+1. `npm run test:unit` y, con emuladores encendidos, `npm run test:rules` (hoy 121 pruebas de reglas y 58 unitarias; deben pasar todas).
 2. `npm run build` sin errores.
 3. Probar el flujo en el navegador con `npm run seed` (admin en ventana normal, caja en incógnito: comparten sesión).
 4. Las líneas `PERMISSION_DENIED` en la salida de las pruebas de reglas son **normales** (pruebas de "no debe poder"); importa el resumen final.
@@ -129,4 +131,4 @@ Dos roles: **`admin`** (correo y contraseña reales) y **`caja`** (una cuenta de
 
 ## Documentación
 
-Las decisiones y sus justificaciones están en `docs/bitacoras/` (Word, 01 a 15). Léelas cuando necesites entender el porqué de algo. Al cerrar una etapa con decisiones nuevas, deja un resumen (acuerdos, alternativas descartadas, pendientes) en `docs/bitacoras/` y mantén este archivo y el `README.md` al día cuando cambie la estructura o una regla de negocio.
+Las decisiones y sus justificaciones están en `docs/bitacoras/` (Word, 01 a 16). Léelas cuando necesites entender el porqué de algo. Al cerrar una etapa con decisiones nuevas, deja un resumen (acuerdos, alternativas descartadas, pendientes) en `docs/bitacoras/` y mantén este archivo y el `README.md` al día cuando cambie la estructura o una regla de negocio.
