@@ -4,6 +4,7 @@ import { doc, writeBatch } from 'firebase/firestore'
 import { db } from '../../firebase'
 import { useAuthStore } from '../../stores/auth'
 import { useColeccion } from '../../composables/useColeccion'
+import { textoCantidad } from '../../utils/cantidad'
 import { formatoCLP } from '../../utils/formato'
 import { registrarActividad } from '../../utils/actividad'
 import ProductoFormModal from '../../components/ProductoFormModal.vue'
@@ -121,14 +122,14 @@ async function cambiarActivo(p) {
               </td>
               <td>{{ nombreCategoria.get(p.categoriaId) ?? '—' }}</td>
               <td>{{ nombreProveedor.get(p.proveedorId) ?? '—' }}</td>
-              <td>{{ formatoCLP(p.precio) }}</td>
+              <td>{{ formatoCLP(p.precio) }}<template v-if="p.porPeso"> / kg</template></td>
               <td>
                 <template v-if="p.stock < 0">
                   <strong class="alerta">Sin stock</strong><br />
-                  <small class="alerta">{{ -p.stock }} vendidas sin registro</small>
+                  <small class="alerta">{{ textoCantidad(-p.stock, p.porPeso) }} {{ p.porPeso ? 'vendidos' : 'vendidas' }} sin registro</small>
                 </template>
                 <template v-else>
-                  <span :class="{ alerta: p.stock <= p.stockMinimo }">{{ p.stock }}</span>
+                  <span :class="{ alerta: p.stock <= p.stockMinimo }">{{ textoCantidad(p.stock, p.porPeso) }}</span>
                 </template>
               </td>
               <td class="acciones-fila">

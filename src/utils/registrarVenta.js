@@ -1,6 +1,7 @@
 import { collection, doc, increment, serverTimestamp, writeBatch } from 'firebase/firestore'
 import { db } from '../firebase'
 import { registrarActividad } from './actividad'
+import { textoCantidad, textoConUnidad } from './cantidad'
 import { formatoCLP } from './formato'
 import { numeroDeVenta, subtotalDeLinea, totalesDeCarro } from './venta'
 
@@ -48,7 +49,8 @@ export async function registrarVenta({
       productoId: l.productoId,
       nombre: l.nombre,
       codigo: l.codigo ?? null,
-      cantidad: l.cantidad,
+      cantidad: l.cantidad, // unidades, o gramos si se vende por peso
+      porPeso: l.porPeso === true,
       precio: l.precio,
       precioOriginal: l.precioOriginal ?? l.precio,
       descuento: l.descuento ?? 0,
@@ -88,13 +90,13 @@ export async function registrarVenta({
       alertas.push({
         tipo: 'stock_descuadre',
         id: l.productoId,
-        mensaje: `${l.nombre}: se vendieron ${-despues} unidad(es) sin registro`,
+        mensaje: `${l.nombre}: se vendieron ${textoConUnidad(-despues, l.porPeso)} sin registro`,
       })
     } else if (antes > minimo && despues >= 0 && despues <= minimo) {
       alertas.push({
         tipo: 'stock_bajo',
         id: l.productoId,
-        mensaje: `Stock bajo: ${l.nombre} (quedan ${despues}, mínimo ${minimo})`,
+        mensaje: `Stock bajo: ${l.nombre} (quedan ${textoCantidad(despues, l.porPeso)}, mínimo ${textoCantidad(minimo, l.porPeso)})`,
       })
     }
   }

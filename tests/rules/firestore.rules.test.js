@@ -308,6 +308,33 @@ describe('Ventas', () => {
     await assertSucceeds(getDoc(doc(como('admin1'), 'locales/L1/ventas/v1')))
   })
 
+  describe('producto por peso (stock en gramos)', () => {
+    const vender = async (delta) => {
+      await env.withSecurityRulesDisabled((ctx) =>
+        setDoc(doc(ctx.firestore(), 'locales/L1/productos/fruta'), {
+          nombre: 'Fruta', precio: 1800, stock: 12000, stockMinimo: 4000, codigos: ['INT-000002'], porPeso: true,
+        }),
+      )
+      const db = como('caja1')
+      const lote = writeBatch(db)
+      lote.set(doc(db, 'locales/L1/ventas/vpeso'), ventaDatos({
+        total: 900,
+        items: [{ productoId: 'fruta', nombre: 'Fruta', cantidad: 500, porPeso: true, precio: 1800 }],
+      }))
+      lote.update(doc(db, 'locales/L1/cajas/c1'), { secuenciaVenta: 1 })
+      lote.update(doc(db, 'locales/L1/productos/fruta'), { stock: increment(delta), ultimaVentaId: 'vpeso' })
+      return lote.commit()
+    }
+
+    it('vender 0,5 kg descuenta 500 gramos', async () => {
+      await assertSucceeds(vender(-500))
+    })
+
+    it('NO se puede dejar el stock con decimales', async () => {
+      await assertFails(vender(-0.5))
+    })
+  })
+
   it('una venta de 12 productos cabe en un solo lote (límite de accesos de las reglas)', async () => {
     await env.withSecurityRulesDisabled(async (ctx) => {
       const db = ctx.firestore()

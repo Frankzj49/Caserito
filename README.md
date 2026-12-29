@@ -13,7 +13,7 @@ Caserito busca que un minimarket o negocio de barrio pueda llevar su inventario 
 **Panel del administrador**
 - Inicio de sesión con redirección según el rol.
 - Resumen del inventario (productos activos, stock bajo, por regularizar y valor del inventario).
-- Productos: listar, buscar, crear, editar, activar o desactivar, con varios códigos por producto (de barras o internos para los que no traen).
+- Productos: listar, buscar, crear, editar, activar o desactivar, con varios códigos por producto (de barras o internos para los que no traen). Por unidad o por peso (precio por kilo).
 - Ajuste de stock con ingresos y conteos físicos, siempre con registro de quién y cuándo.
 - Categorías y proveedores.
 - Cajas: alta con su acceso generado, activar, desactivar y restablecer acceso.
@@ -84,7 +84,7 @@ PIN de los empleados: Ana Pérez `1111` y Luis Soto `2222`.
 | `npm run emulators` | Emuladores de Firebase (Auth, Firestore y Hosting) |
 | `npm run seed` | Carga el local de ejemplo en los emuladores (nunca en el proyecto real) |
 | `npm run test:rules` | Pruebas de las reglas de seguridad (requiere los emuladores encendidos) |
-| `npm run test:unit` | Pruebas de la lógica de ventas, de montos y de la búsqueda sin tildes |
+| `npm run test:unit` | Pruebas de la lógica de ventas, de cantidades y pesos, de montos y de la búsqueda sin tildes |
 
 ## Estructura
 
@@ -121,7 +121,7 @@ Todo lo que pertenece a un local cuelga de `locales/{localId}`, y las reglas imp
 | `usuarios/{uid}` | A qué local pertenece cada cuenta, su rol (`admin` o `caja`) y si está activa |
 | `locales/{id}/cajas` | Cada caja: prefijo del número de venta, contador y cuenta de acceso |
 | `locales/{id}/empleados` | Nombre y PIN (con hash PBKDF2 y sal propia) |
-| `locales/{id}/productos` | Precio y stock (enteros), códigos, categoría y proveedor |
+| `locales/{id}/productos` | Precio y stock (enteros; en los productos por peso, precio por kilo y stock en gramos), códigos, categoría y proveedor |
 | `locales/{id}/categorias`, `proveedores` | Listas administradas |
 | `locales/{id}/turnos` | Apertura, cierre, efectivo contado, esperado y diferencia |
 | `locales/{id}/ventas` | Ventas inmutables, con número por caja (`C1-0001`) |

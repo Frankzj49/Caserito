@@ -198,10 +198,20 @@
   padding: 6px;
 }
 
+.linea__cantidad input.peso {
+  width: 84px; /* cabe 12,345 */
+}
+
 .linea__subtotal {
   min-width: 80px;
   text-align: right;
   font-weight: 600;
+}
+
+/* Se reserva el alto para que la ventana no salte al escribir el peso */
+.peso-importe {
+  min-height: 1.6em;
+  font-size: 1.15rem;
 }
 
 .totales {

@@ -1,6 +1,8 @@
 // Lógica de ventas y de efectivo SIN dependencias de Firebase ni de Vue
 // (así se puede probar sola). Todos los montos son pesos chilenos enteros.
 
+import { MAX_GRAMOS, importe, leerPeso } from './cantidad'
+
 export const IVA = 0.19
 export const MAX_LINEAS = 40
 export const MAX_PRECIO = 99_999_999
@@ -9,8 +11,18 @@ export const MAX_CANTIDAD = 9999
 // supera de lejos este margen, y así no se registra como si fuera dinero.
 export const MARGEN_RECIBIDO = 100_000
 
-// Subtotal de una línea: precio × cantidad, menos el descuento en pesos (si lo hay).
-export const subtotalDeLinea = (l) => l.precio * l.cantidad - (l.descuento ?? 0)
+// Precio × cantidad de una línea, sin descuento. Si se vende por peso, la cantidad son gramos.
+export const brutoDeLinea = (l) => importe(l.precio, l.cantidad, l.porPeso)
+
+// Subtotal de una línea: el bruto menos el descuento en pesos (si lo hay).
+export const subtotalDeLinea = (l) => brutoDeLinea(l) - (l.descuento ?? 0)
+
+// Unidades (1 a 9.999) o gramos (hasta 50 kilos, y que valgan al menos $1).
+export function cantidadValida(linea, cantidad) {
+  if (!Number.isInteger(cantidad) || cantidad < 1) return false
+  if (!linea.porPeso) return cantidad <= MAX_CANTIDAD
+  return cantidad <= MAX_GRAMOS && importe(linea.precio, cantidad, true) >= 1
+}
 
 // Los precios ya incluyen IVA: el total es la suma y el IVA se extrae hacia atrás.
 export function totalesDeCarro(carro) {
@@ -25,7 +37,7 @@ export function numeroDeVenta(prefijo, secuencia) {
 }
 
 // Si el producto ya está en el carro sube su cantidad, y por eso pierde el descuento
-// (ver cambiarCantidad).
+// (ver cambiarCantidad). En un producto por peso, `cantidad` son los gramos.
 export function agregarAlCarro(carro, producto, cantidad = 1) {
   const existente = carro.find((l) => l.productoId === producto.id)
   if (existente) {
@@ -40,23 +52,27 @@ export function agregarAlCarro(carro, producto, cantidad = 1) {
     precioOriginal: producto.precio,
     descuento: 0,
     cantidad,
+    porPeso: producto.porPeso === true,
     codigo: (producto.codigos ?? [])[0] ?? null,
   })
 }
 
 // El descuento nunca puede superar el subtotal bruto de la línea.
 const ajustarDescuento = (linea) => {
-  const bruto = linea.precio * linea.cantidad
+  const bruto = brutoDeLinea(linea)
   if ((linea.descuento ?? 0) > bruto) linea.descuento = bruto
 }
+
+// En los registros, `porPeso` indica que la cantidad está en gramos.
+const marcaDePeso = (l) => (l.porPeso ? { porPeso: true } : {})
 
 // Cambio manual de cantidad (mínimo 1). Cada cambio queda registrado en `cambios`.
 // El descuento se quita: el administrador lo aprobó para la cantidad anterior.
 export function cambiarCantidad(carro, productoId, nueva, cambios) {
   const linea = carro.find((l) => l.productoId === productoId)
   if (!linea) return false
-  if (!Number.isInteger(nueva) || nueva < 1 || nueva > MAX_CANTIDAD || nueva === linea.cantidad) return false
-  cambios.push({ productoId, nombre: linea.nombre, de: linea.cantidad, a: nueva })
+  if (!cantidadValida(linea, nueva) || nueva === linea.cantidad) return false
+  cambios.push({ productoId, nombre: linea.nombre, de: linea.cantidad, a: nueva, ...marcaDePeso(linea) })
   linea.cantidad = nueva
   linea.descuento = 0
   return true
@@ -66,13 +82,13 @@ export function cambiarCantidad(carro, productoId, nueva, cambios) {
 export function aplicarDescuento(carro, productoId, monto) {
   const linea = carro.find((l) => l.productoId === productoId)
   if (!linea) return false
-  const bruto = linea.precio * linea.cantidad
+  const bruto = brutoDeLinea(linea)
   if (!Number.isInteger(monto) || monto < 1 || monto > bruto) return false
   linea.descuento = monto
   return true
 }
 
-// Otro precio por unidad para un producto en esta venta. Requiere autorización.
+// Otro precio (por unidad o por kilo) para un producto en esta venta. Requiere autorización.
 export function cambiarPrecioLinea(carro, productoId, nuevoPrecio) {
   const linea = carro.find((l) => l.productoId === productoId)
   if (!linea) return false
@@ -87,7 +103,8 @@ export function cambiarPrecioLinea(carro, productoId, nuevoPrecio) {
 export function quitarDelCarro(carro, productoId, quitados) {
   const i = carro.findIndex((l) => l.productoId === productoId)
   if (i < 0) return false
-  quitados.push({ productoId, nombre: carro[i].nombre, cantidad: carro[i].cantidad })
+  const { nombre, cantidad } = carro[i]
+  quitados.push({ productoId, nombre, cantidad, ...marcaDePeso(carro[i]) })
   carro.splice(i, 1)
   return true
 }
@@ -104,12 +121,16 @@ export function buscarPorCodigo(productos, texto) {
   return productos.find((p) => (p.codigos ?? []).some((c) => normalizarCodigo(c) === t)) ?? null
 }
 
-// Qué se escribió en el campo Cantidad: una cantidad (hasta 4 cifras) o, si el lector
+// Qué se escribió en el campo Cantidad: una cantidad (hasta 4 cifras; en `linea` por peso, los
+// kilos, que se devuelven en gramos) o, si el lector
 // escaneó con el cursor ahí, el código de un producto.
 // Devuelve { cantidad }, { producto } o null si no es ninguna de las dos.
-export function interpretarCantidad(texto, productos) {
+export function interpretarCantidad(texto, productos, linea = {}) {
   const t = String(texto).trim()
-  if (/^\d{1,4}$/.test(t)) {
+  if (linea.porPeso) {
+    const gramos = leerPeso(t)
+    if (gramos !== null) return cantidadValida(linea, gramos) ? { cantidad: gramos } : null
+  } else if (/^\d{1,4}$/.test(t)) {
     const cantidad = Number(t)
     return cantidad >= 1 && cantidad <= MAX_CANTIDAD ? { cantidad } : null
   }

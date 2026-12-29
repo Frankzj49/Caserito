@@ -4,6 +4,8 @@ import { collection, doc, serverTimestamp, writeBatch } from 'firebase/firestore
 import { db } from '../firebase'
 import { useAuthStore } from '../stores/auth'
 import { formatoCLP } from '../utils/formato'
+import { gramosAKilos, leerCantidadDeStock, textoCantidad } from '../utils/cantidad'
+import CampoCantidad from './CampoCantidad.vue'
 import InputMonto from './InputMonto.vue'
 import { registrarActividad } from '../utils/actividad'
 
@@ -21,8 +23,12 @@ const esEdicion = computed(() => props.producto !== null)
 const nombre = ref(props.producto?.nombre ?? '')
 const codigosTexto = ref((props.producto?.codigos ?? []).join(', '))
 const precio = ref(props.producto?.precio ?? '')
+// Se elige solo al crear: cambiarlo después mezclaría unidades con gramos en el stock y las ventas.
+const porPeso = ref(props.producto?.porPeso === true)
 const stockInicial = ref(0)
-const stockMinimo = ref(props.producto?.stockMinimo ?? 5)
+const stockMinimo = ref(
+  porPeso.value ? gramosAKilos(props.producto.stockMinimo) : (props.producto?.stockMinimo ?? 5),
+)
 const categoriaId = ref(props.producto?.categoriaId ?? '')
 const proveedorId = ref(props.producto?.proveedorId ?? '')
 const error = ref('')
@@ -47,8 +53,9 @@ async function guardar() {
 
   const nom = nombre.value.trim()
   const pre = entero(precio.value)
-  const min = entero(stockMinimo.value)
-  const ini = entero(stockInicial.value)
+  const min = leerCantidadDeStock(stockMinimo.value, porPeso.value) // null = no válida
+  const ini = leerCantidadDeStock(stockInicial.value, porPeso.value)
+  const formato = porPeso.value ? 'un peso en kilos (hasta 3 decimales)' : 'un número entero'
   let codigos = [
     ...new Set(
       codigosTexto.value
@@ -66,12 +73,12 @@ async function guardar() {
     error.value = 'El precio debe ser un número entero mayor que 0.'
     return
   }
-  if (!Number.isInteger(min) || min < 0) {
-    error.value = 'El stock mínimo debe ser un número entero, 0 o mayor.'
+  if (min === null) {
+    error.value = `El stock mínimo debe ser ${formato}, 0 o mayor.`
     return
   }
-  if (!esEdicion.value && (!Number.isInteger(ini) || ini < 0)) {
-    error.value = 'El stock inicial debe ser un número entero, 0 o mayor.'
+  if (!esEdicion.value && ini === null) {
+    error.value = `El stock inicial debe ser ${formato}, 0 o mayor.`
     return
   }
 
@@ -124,7 +131,7 @@ async function guardar() {
       })
     } else {
       const ref = doc(collection(db, ...base, 'productos'))
-      lote.set(ref, { ...datos, stock: ini, activo: true, creado: serverTimestamp() })
+      lote.set(ref, { ...datos, porPeso: porPeso.value, stock: ini, activo: true, creado: serverTimestamp() })
       registrarActividad(lote, auth.perfil, {
         tipo: 'producto_creado',
         categoria: 'productos',
@@ -135,7 +142,7 @@ async function guardar() {
         registrarActividad(lote, auth.perfil, {
           tipo: 'stock_bajo',
           categoria: 'inventario',
-          mensaje: `Stock bajo: ${nom} (quedan ${ini}, mínimo ${min})`,
+          mensaje: `Stock bajo: ${nom} (quedan ${textoCantidad(ini, porPeso.value)}, mínimo ${textoCantidad(min, porPeso.value)})`,
           entidadId: ref.id,
         })
       }
@@ -189,19 +196,27 @@ async function guardar() {
           />
         </div>
 
+        <div v-if="!esEdicion" class="completo">
+          <label class="opcion">
+            <input v-model="porPeso" type="checkbox" />
+            Se vende por peso (fruta, verdura…)
+          </label>
+          <small class="suave">No se puede cambiar después de crear el producto.</small>
+        </div>
+
         <div>
-          <label for="p-precio">Precio</label>
+          <label for="p-precio">{{ porPeso ? 'Precio por kilo' : 'Precio' }}</label>
           <InputMonto id="p-precio" v-model="precio" required />
         </div>
 
         <div>
-          <label for="p-minimo">Stock mínimo</label>
-          <input id="p-minimo" v-model="stockMinimo" type="number" min="0" step="1" required />
+          <label for="p-minimo">Stock mínimo{{ porPeso ? ' (kilos)' : '' }}</label>
+          <CampoCantidad id="p-minimo" v-model="stockMinimo" :por-peso="porPeso" required />
         </div>
 
         <div v-if="!esEdicion" class="completo">
-          <label for="p-inicial">Stock inicial</label>
-          <input id="p-inicial" v-model="stockInicial" type="number" min="0" step="1" required />
+          <label for="p-inicial">Stock inicial{{ porPeso ? ' (kilos)' : '' }}</label>
+          <CampoCantidad id="p-inicial" v-model="stockInicial" :por-peso="porPeso" required />
         </div>
 
         <div>
@@ -222,6 +237,7 @@ async function guardar() {
       </div>
 
       <p v-if="esEdicion" class="suave">
+        <template v-if="porPeso">Este producto se vende por peso. </template>
         El stock no se edita aquí: usa «Stock» en la lista para registrar ingresos o conteos.
       </p>
       <p v-if="error" class="error" role="alert">{{ error }}</p>

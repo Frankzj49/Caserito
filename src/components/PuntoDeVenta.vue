@@ -2,6 +2,7 @@
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useAuthStore } from '../stores/auth'
 import { useAutorizacion } from '../composables/useAutorizacion'
+import { gramosAKilos, textoCantidad, textoConUnidad } from '../utils/cantidad'
 import { formatoCLP } from '../utils/formato'
 import { moverSeleccion } from '../utils/busqueda'
 import { registrarVenta } from '../utils/registrarVenta'
@@ -11,6 +12,7 @@ import {
   MAX_PRECIO,
   agregarAlCarro,
   aplicarDescuento,
+  brutoDeLinea,
   buscarPorCodigo,
   cambiarCantidad,
   cambiarPrecioLinea,
@@ -21,6 +23,7 @@ import {
 } from '../utils/venta'
 import CobroModal from './CobroModal.vue'
 import PedirAutorizacionModal from './PedirAutorizacionModal.vue'
+import PesoModal from './PesoModal.vue'
 import SolicitudModal from './SolicitudModal.vue'
 
 const props = defineProps({
@@ -45,6 +48,7 @@ const cambios = ref([]) // cambios manuales de cantidad
 const quitados = ref([]) // productos quitados (con autorización)
 const autorizacionesUsadas = ref([]) // [{ id, tipo, productoId }] aprobadas que se usaron en esta venta
 const formulario = ref(null) // { tipo: 'quitar' | 'vaciar' | 'descuento' | 'precio', productoId }
+const pesando = ref(null) // producto por peso que espera que se escriba cuánto pesa
 const cobrando = ref(false)
 const procesando = ref(false)
 const errorCobro = ref('')
@@ -128,18 +132,35 @@ async function mostrarLinea(productoId) {
   else if (linea.top < caja.top) ul.scrollTop -= caja.top - linea.top
 }
 
+const lineaDeProducto = (id) => carro.value.find((l) => l.productoId === id)
+
 function agregar(p) {
   aviso.value = ''
-  const existente = carro.value.find((l) => l.productoId === p.id)
-  const yaEsta = Boolean(existente)
-  const teniaDescuento = existente?.descuento > 0
-  if (!yaEsta && carro.value.length >= MAX_LINEAS) {
+  if (!lineaDeProducto(p.id) && carro.value.length >= MAX_LINEAS) {
     aviso.value = `El carro admite hasta ${MAX_LINEAS} productos distintos. Cobra esta venta y sigue con otra.`
     return
   }
-  agregarAlCarro(carro.value, p, 1)
-  mostrarLinea(p.id)
   buscar.value = ''
+  if (p.porPeso) pesando.value = p
+  else agregarLinea(p, 1)
+}
+
+function confirmarPeso(gramos) {
+  const p = pesando.value
+  pesando.value = null
+  agregarLinea(p, gramos)
+}
+
+function cancelarPeso() {
+  pesando.value = null
+  enfocar()
+}
+
+function agregarLinea(p, cantidad) {
+  const existente = lineaDeProducto(p.id)
+  const teniaDescuento = existente?.descuento > 0
+  agregarAlCarro(carro.value, p, cantidad)
+  mostrarLinea(p.id)
   if (teniaDescuento) avisarDescuentoQuitado(existente)
   else if ((p.stock ?? 0) <= 0) {
     aviso.value = `«${p.nombre}» no tiene stock registrado: se venderá igual y quedará por regularizar.`
@@ -178,18 +199,20 @@ function modificarCantidad(linea, nueva) {
 }
 
 const CANTIDAD_NO_VALIDA = 'Cantidad no válida: escribe un número entre 1 y 9.999.'
+const PESO_NO_VALIDO = 'Peso no válido: escríbelo en kilos, por ejemplo 0,35 (máximo 50 kg).'
+const enCampo = (l) => (l.porPeso ? gramosAKilos(l.cantidad) : l.cantidad)
 
 function cantidadManual(linea, evento) {
   const campo = evento.target
-  const leido = interpretarCantidad(campo.value, activos.value)
+  const leido = interpretarCantidad(campo.value, activos.value, linea)
   if (leido?.cantidad) {
-    if (aviso.value === CANTIDAD_NO_VALIDA) aviso.value = ''
+    if ([CANTIDAD_NO_VALIDA, PESO_NO_VALIDO].includes(aviso.value)) aviso.value = ''
     modificarCantidad(linea, leido.cantidad)
   }
-  campo.value = linea.cantidad // un código o un valor inválido no cambia la cantidad
+  campo.value = enCampo(linea) // un código o un valor inválido no cambia la cantidad
   if (leido?.producto) agregar(leido.producto)
   else {
-    if (!leido) aviso.value = CANTIDAD_NO_VALIDA
+    if (!leido) aviso.value = linea.porPeso ? PESO_NO_VALIDO : CANTIDAD_NO_VALIDA
     // Tras Enter el cursor sigue aquí: se selecciona para que lo próximo reemplace el valor.
     if (document.activeElement === campo) campo.select()
   }
@@ -208,7 +231,7 @@ function configuracion(f) {
     case 'quitar':
       return {
         titulo: `Quitar «${l.nombre}»`,
-        descripcion: `Se quitarán ${l.cantidad} unidad(es) de este producto del carro.`,
+        descripcion: `Se quitarán ${textoConUnidad(l.cantidad, l.porPeso)} de este producto del carro.`,
         motivoObligatorio: false,
       }
     case 'vaciar':
@@ -220,16 +243,16 @@ function configuracion(f) {
     case 'descuento':
       return {
         titulo: `Descuento en «${l.nombre}»`,
-        descripcion: `Línea actual: ${l.cantidad} × ${formatoCLP(l.precio)} = ${formatoCLP(l.precio * l.cantidad)}.`,
+        descripcion: `Línea actual: ${textoCantidad(l.cantidad, l.porPeso)} × ${formatoCLP(l.precio)} = ${formatoCLP(brutoDeLinea(l))}.`,
         etiquetaMonto: 'Descuento en pesos',
-        maxMonto: l.precio * l.cantidad,
+        maxMonto: brutoDeLinea(l),
         motivoObligatorio: true,
       }
     default:
       return {
         titulo: `Cambiar el precio de «${l.nombre}»`,
-        descripcion: `Precio actual: ${formatoCLP(l.precio)} por unidad.`,
-        etiquetaMonto: 'Nuevo precio por unidad',
+        descripcion: `Precio actual: ${formatoCLP(l.precio)} por ${l.porPeso ? 'kilo' : 'unidad'}.`,
+        etiquetaMonto: `Nuevo precio por ${l.porPeso ? 'kilo' : 'unidad'}`,
         maxMonto: MAX_PRECIO,
         valorInicial: l.precio,
         motivoObligatorio: true,
@@ -245,27 +268,34 @@ function configuracionSegura(f) {
 
 const formularioConfig = computed(() => (formulario.value ? configuracionSegura(formulario.value) : null))
 
+const itemDeSolicitud = (l) => ({
+  nombre: l.nombre,
+  cantidad: l.cantidad,
+  precio: l.precio,
+  ...(l.porPeso ? { porPeso: true } : {}), // la cantidad está en gramos
+})
+
 // Qué se le muestra al administrador y qué se aplica si lo aprueba.
 function armarSolicitud(f, monto) {
   const l = lineaDe(f)
   if (f.tipo === 'quitar') {
     return {
       tipo: 'quitar_item',
-      texto: `Quitar del carro: ${l.nombre} × ${l.cantidad}`,
-      items: [{ nombre: l.nombre, cantidad: l.cantidad, precio: l.precio }],
+      texto: `Quitar del carro: ${l.nombre} × ${textoCantidad(l.cantidad, l.porPeso)}`,
+      items: [itemDeSolicitud(l)],
     }
   }
   if (f.tipo === 'vaciar') {
     return {
       tipo: 'quitar_item',
       texto: `Vaciar el carro (${carro.value.length} producto(s), ${formatoCLP(totales.value.total)})`,
-      items: carro.value.map((x) => ({ nombre: x.nombre, cantidad: x.cantidad, precio: x.precio })),
+      items: carro.value.map(itemDeSolicitud),
     }
   }
   if (f.tipo === 'descuento') {
     return {
       tipo: 'descuento',
-      texto: `Descuento de ${formatoCLP(monto)} en ${l.nombre} (${l.cantidad} × ${formatoCLP(l.precio)})`,
+      texto: `Descuento de ${formatoCLP(monto)} en ${l.nombre} (${textoCantidad(l.cantidad, l.porPeso)} × ${formatoCLP(l.precio)})`,
       productoId: l.productoId,
       nombre: l.nombre,
       monto,
@@ -447,7 +477,7 @@ async function confirmarCobro({ metodo, recibido }) {
             @click="agregar(p)"
           >
             <span>{{ p.nombre }}</span>
-            <span class="precio">{{ formatoCLP(p.precio) }}</span>
+            <span class="precio">{{ formatoCLP(p.precio) }}{{ p.porPeso ? ' / kg' : '' }}</span>
           </button>
         </li>
       </ul>
@@ -456,7 +486,7 @@ async function confirmarCobro({ metodo, recibido }) {
         <h3 class="subtitulo">Sin código de barras</h3>
         <div class="rapidos">
           <button v-for="p in rapidos" :key="p.id" type="button" class="secundario" @click="agregar(p)">
-            {{ p.nombre }}<br /><small>{{ formatoCLP(p.precio) }}</small>
+            {{ p.nombre }}<br /><small>{{ formatoCLP(p.precio) }}{{ p.porPeso ? ' / kg' : '' }}</small>
           </button>
         </div>
       </template>
@@ -473,26 +503,28 @@ async function confirmarCobro({ metodo, recibido }) {
             <div class="linea__nombre">
               <strong>{{ l.nombre }}</strong>
               <small class="suave">
-                {{ formatoCLP(l.precio) }} c/u
+                {{ formatoCLP(l.precio) }} {{ l.porPeso ? 'por kilo' : 'c/u' }}
                 <template v-if="l.precio !== l.precioOriginal"> (antes {{ formatoCLP(l.precioOriginal) }})</template>
               </small>
             </div>
             <div class="linea__cantidad">
-              <button type="button" class="secundario chico" :aria-label="`Menos ${l.nombre}`" @click="sumar(l, -1)">
+              <button v-if="!l.porPeso" type="button" class="secundario chico" :aria-label="`Menos ${l.nombre}`" @click="sumar(l, -1)">
                 −
               </button>
               <input
-                :value="l.cantidad"
+                :value="enCampo(l)"
+                :class="{ peso: l.porPeso }"
                 type="text"
-                inputmode="numeric"
+                :inputmode="l.porPeso ? 'decimal' : 'numeric'"
                 autocomplete="off"
-                :aria-label="`Cantidad de ${l.nombre}`"
+                :aria-label="l.porPeso ? `Peso en kilos de ${l.nombre}` : `Cantidad de ${l.nombre}`"
                 @focus="$event.target.select()"
                 @click="$event.target.select()"
                 @keydown.enter.prevent="cantidadManual(l, $event)"
                 @change="cantidadManual(l, $event)"
               />
-              <button type="button" class="secundario chico" :aria-label="`Más ${l.nombre}`" @click="sumar(l, 1)">
+              <span v-if="l.porPeso">kg</span>
+              <button v-else type="button" class="secundario chico" :aria-label="`Más ${l.nombre}`" @click="sumar(l, 1)">
                 +
               </button>
             </div>
@@ -552,6 +584,15 @@ async function confirmarCobro({ metodo, recibido }) {
         </button>
       </div>
     </section>
+
+    <PesoModal
+      v-if="pesando"
+      :nombre="pesando.nombre"
+      :precio="lineaDeProducto(pesando.id)?.precio ?? pesando.precio"
+      :en-carro="lineaDeProducto(pesando.id)?.cantidad ?? 0"
+      @confirmar="confirmarPeso"
+      @cerrar="cancelarPeso"
+    />
 
     <PedirAutorizacionModal
       v-if="formulario && formularioConfig"
