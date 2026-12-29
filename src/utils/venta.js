@@ -4,6 +4,10 @@
 export const IVA = 0.19
 export const MAX_LINEAS = 40
 export const MAX_PRECIO = 99_999_999
+export const MAX_CANTIDAD = 9999
+// Vuelto máximo razonable. Un código de barras leído por error en «Efectivo recibido»
+// supera de lejos este margen, y así no se registra como si fuera dinero.
+export const MARGEN_RECIBIDO = 100_000
 
 // Subtotal de una línea: precio × cantidad, menos el descuento en pesos (si lo hay).
 export const subtotalDeLinea = (l) => l.precio * l.cantidad - (l.descuento ?? 0)
@@ -51,7 +55,7 @@ const ajustarDescuento = (linea) => {
 export function cambiarCantidad(carro, productoId, nueva, cambios) {
   const linea = carro.find((l) => l.productoId === productoId)
   if (!linea) return false
-  if (!Number.isInteger(nueva) || nueva < 1 || nueva > 9999 || nueva === linea.cantidad) return false
+  if (!Number.isInteger(nueva) || nueva < 1 || nueva > MAX_CANTIDAD || nueva === linea.cantidad) return false
   cambios.push({ productoId, nombre: linea.nombre, de: linea.cantidad, a: nueva })
   linea.cantidad = nueva
   linea.descuento = 0
@@ -89,6 +93,29 @@ export function quitarDelCarro(carro, productoId, quitados) {
 }
 
 export const vueltoDe = (total, recibido) => recibido - total
+
+export const recibidoExcesivo = (total, recibido) => recibido > total + MARGEN_RECIBIDO
+
+const normalizarCodigo = (texto) => String(texto).trim().toLowerCase()
+
+export function buscarPorCodigo(productos, texto) {
+  const t = normalizarCodigo(texto)
+  if (!t) return null
+  return productos.find((p) => (p.codigos ?? []).some((c) => normalizarCodigo(c) === t)) ?? null
+}
+
+// Qué se escribió en el campo Cantidad: una cantidad (hasta 4 cifras) o, si el lector
+// escaneó con el cursor ahí, el código de un producto.
+// Devuelve { cantidad }, { producto } o null si no es ninguna de las dos.
+export function interpretarCantidad(texto, productos) {
+  const t = String(texto).trim()
+  if (/^\d{1,4}$/.test(t)) {
+    const cantidad = Number(t)
+    return cantidad >= 1 && cantidad <= MAX_CANTIDAD ? { cantidad } : null
+  }
+  const producto = buscarPorCodigo(productos, t)
+  return producto ? { producto } : null
+}
 
 // Totales de las ventas de un turno (las anuladas no cuentan).
 export function resumenDeVentas(ventas) {

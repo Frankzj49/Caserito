@@ -5,13 +5,16 @@ import { useAutorizacion } from '../composables/useAutorizacion'
 import { formatoCLP } from '../utils/formato'
 import { moverSeleccion } from '../utils/busqueda'
 import { registrarVenta } from '../utils/registrarVenta'
+import { normalizarTexto } from '../utils/texto'
 import {
   MAX_LINEAS,
   MAX_PRECIO,
   agregarAlCarro,
   aplicarDescuento,
+  buscarPorCodigo,
   cambiarCantidad,
   cambiarPrecioLinea,
+  interpretarCantidad,
   quitarDelCarro,
   subtotalDeLinea,
   totalesDeCarro,
@@ -33,6 +36,7 @@ const auth = useAuthStore()
 const { solicitud, pedir, cancelar } = useAutorizacion()
 
 const entrada = ref(null)
+const lista = ref(null) // la lista del carro, que se desplaza sola
 const buscar = ref('')
 const marcadoId = ref(null) // resultado marcado con las flechas
 const aviso = ref('')
@@ -54,10 +58,10 @@ const esInterno = (c) => /^INT-\d+$/.test(c)
 const porNombre = (a, b) => a.nombre.localeCompare(b.nombre, 'es')
 
 const resultados = computed(() => {
-  const t = buscar.value.trim().toLowerCase()
+  const t = normalizarTexto(buscar.value)
   if (!t) return []
   return activos.value
-    .filter((p) => p.nombre.toLowerCase().includes(t) || (p.codigos ?? []).some((c) => c.toLowerCase().includes(t)))
+    .filter((p) => normalizarTexto(p.nombre).includes(t) || (p.codigos ?? []).some((c) => c.toLowerCase().includes(t)))
     .sort(porNombre)
     .slice(0, 12)
 })
@@ -70,6 +74,20 @@ const rapidos = computed(() =>
 const enfocar = () => nextTick(() => entrada.value?.focus())
 onMounted(enfocar)
 defineExpose({ enfocar })
+
+// Al pulsar un botón (por ejemplo +), el foco queda en él y el Enter del lector lo pulsaría
+// de nuevo. Si se escribe una letra o cifra fuera de un campo, el foco pasa al buscador
+// antes de que el carácter se escriba, así que el código llega completo.
+function alTeclear(evento) {
+  if (evento.key.length !== 1 || !/[\p{L}\p{N}]/u.test(evento.key)) return
+  if (evento.ctrlKey || evento.altKey || evento.metaKey) return
+  if (evento.target.closest?.('input, textarea, select, [contenteditable]')) return
+  if (document.querySelector('.modal')) return // también las ventanas de CajaView
+  entrada.value?.focus()
+  entrada.value?.select() // reemplaza un texto a medio escribir en vez de pegarle el código
+}
+onMounted(() => document.addEventListener('keydown', alTeclear))
+onUnmounted(() => document.removeEventListener('keydown', alTeclear))
 
 // La vista de caja necesita saber si hay una venta en curso (no se puede cambiar de
 // empleado ni cerrar el turno a mitad de una venta).
@@ -98,6 +116,18 @@ function avisarDescuentoQuitado(linea) {
   aviso.value = `Cambió la cantidad de «${linea.nombre}»: se quitó su descuento. Si corresponde, pídelo de nuevo.`
 }
 
+// Deja a la vista la línea recién agregada. Se mueve solo la lista, nunca la página.
+async function mostrarLinea(productoId) {
+  await nextTick()
+  const ul = lista.value
+  const li = ul?.children[carro.value.findIndex((l) => l.productoId === productoId)]
+  if (!li) return
+  const caja = ul.getBoundingClientRect()
+  const linea = li.getBoundingClientRect()
+  if (linea.bottom > caja.bottom) ul.scrollTop += linea.bottom - caja.bottom
+  else if (linea.top < caja.top) ul.scrollTop -= caja.top - linea.top
+}
+
 function agregar(p) {
   aviso.value = ''
   const existente = carro.value.find((l) => l.productoId === p.id)
@@ -108,6 +138,7 @@ function agregar(p) {
     return
   }
   agregarAlCarro(carro.value, p, 1)
+  mostrarLinea(p.id)
   buscar.value = ''
   if (teniaDescuento) avisarDescuentoQuitado(existente)
   else if ((p.stock ?? 0) <= 0) {
@@ -128,13 +159,12 @@ function mover(paso) {
 
 // Enter: con un lector de códigos, el código llega seguido de Enter.
 function alEnter() {
-  const t = buscar.value.trim().toLowerCase()
-  if (!t) return
+  if (!buscar.value.trim()) return
   if (marcado.value) {
     agregar(marcado.value)
     return
   }
-  const exacto = activos.value.find((p) => (p.codigos ?? []).some((c) => c.toLowerCase() === t))
+  const exacto = buscarPorCodigo(activos.value, buscar.value)
   const elegido = exacto ?? (resultados.value.length === 1 ? resultados.value[0] : null)
   if (elegido) agregar(elegido)
   else aviso.value = resultados.value.length ? 'Elige un producto de la lista.' : 'No se encontró ningún producto.'
@@ -147,10 +177,21 @@ function modificarCantidad(linea, nueva) {
   return cambio
 }
 
+const CANTIDAD_NO_VALIDA = 'Cantidad no válida: escribe un número entre 1 y 9.999.'
+
 function cantidadManual(linea, evento) {
-  const n = Number(evento.target.value)
-  if (!modificarCantidad(linea, n)) {
-    evento.target.value = linea.cantidad // valor inválido o sin cambios: se restaura
+  const campo = evento.target
+  const leido = interpretarCantidad(campo.value, activos.value)
+  if (leido?.cantidad) {
+    if (aviso.value === CANTIDAD_NO_VALIDA) aviso.value = ''
+    modificarCantidad(linea, leido.cantidad)
+  }
+  campo.value = linea.cantidad // un código o un valor inválido no cambia la cantidad
+  if (leido?.producto) agregar(leido.producto)
+  else {
+    if (!leido) aviso.value = CANTIDAD_NO_VALIDA
+    // Tras Enter el cursor sigue aquí: se selecciona para que lo próximo reemplace el valor.
+    if (document.activeElement === campo) campo.select()
   }
 }
 
@@ -426,7 +467,7 @@ async function confirmarCobro({ metodo, recibido }) {
 
       <p v-if="!carro.length" class="suave">Escanea o busca un producto para empezar.</p>
 
-      <ul v-else class="lineas">
+      <ul v-else ref="lista" class="lineas">
         <li v-for="l in carro" :key="l.productoId" class="linea">
           <div class="linea__fila">
             <div class="linea__nombre">
@@ -442,10 +483,13 @@ async function confirmarCobro({ metodo, recibido }) {
               </button>
               <input
                 :value="l.cantidad"
-                type="number"
-                min="1"
-                step="1"
+                type="text"
+                inputmode="numeric"
+                autocomplete="off"
                 :aria-label="`Cantidad de ${l.nombre}`"
+                @focus="$event.target.select()"
+                @click="$event.target.select()"
+                @keydown.enter.prevent="cantidadManual(l, $event)"
                 @change="cantidadManual(l, $event)"
               />
               <button type="button" class="secundario chico" :aria-label="`Más ${l.nombre}`" @click="sumar(l, 1)">

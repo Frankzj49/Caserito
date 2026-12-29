@@ -22,6 +22,13 @@ const fecha = computed(() => fechaHora(msDe(props.venta.createdAt) || Date.now()
 
 <template>
   <Ventana aria-labelledby="titulo-comprobante" @keydown="alPulsarTecla" @cerrar="emit('cerrar')">
+    <!-- Solo en pantalla: es lo que el cajero necesita para entregar el dinero -->
+    <div v-if="venta.metodoPago === 'efectivo' && venta.estado !== 'anulada'" class="vuelto-grande no-imprimir">
+      <span>Vuelto</span>
+      <strong>{{ formatoCLP(venta.vuelto) }}</strong>
+      <small>Recibido {{ formatoCLP(venta.pagoCliente) }} · Total {{ formatoCLP(venta.total) }}</small>
+    </div>
+
     <div class="comprobante-imprimible">
       <h2 id="titulo-comprobante" class="centrado">Comprobante interno</h2>
       <p class="centrado suave">No es una boleta tributaria.</p>

@@ -84,7 +84,7 @@ PIN de los empleados: Ana Pérez `1111` y Luis Soto `2222`.
 | `npm run emulators` | Emuladores de Firebase (Auth, Firestore y Hosting) |
 | `npm run seed` | Carga el local de ejemplo en los emuladores (nunca en el proyecto real) |
 | `npm run test:rules` | Pruebas de las reglas de seguridad (requiere los emuladores encendidos) |
-| `npm run test:unit` | Pruebas de la lógica de ventas y de montos |
+| `npm run test:unit` | Pruebas de la lógica de ventas, de montos y de la búsqueda sin tildes |
 
 ## Estructura
 

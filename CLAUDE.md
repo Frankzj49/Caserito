@@ -31,7 +31,7 @@ La persona que lo desarrolla es analista programador (JavaScript, HTML/CSS, Pyth
 | `npm run emulators` | Emuladores: Auth 9099, Firestore 8080, Hosting 5000, panel 4000 |
 | `npm run seed` | Carga el local de ejemplo en los emuladores (fuerza los emuladores; nunca toca producción) |
 | `npm run test:rules` | Pruebas de las reglas de seguridad (**requiere los emuladores encendidos**) |
-| `npm run test:unit` | Pruebas de la lógica pura (ventas, montos) |
+| `npm run test:unit` | Pruebas de la lógica pura (ventas, montos, búsqueda) |
 
 Cuentas de ejemplo (solo emulador): `admin@demo.test`, `caja1@demo.test`, `caja2@demo.test`, contraseña `Demo1234!`. PIN de empleados: Ana Pérez `1111`, Luis Soto `2222`. Los datos del emulador se pierden al apagarlo: repetir `npm run seed`.
 
@@ -47,13 +47,13 @@ src/
   router/       Rutas y guardas por rol
   stores/       Pinia: auth (sesión y perfil) y notificaciones
   styles/       CSS propio
-  utils/        Lógica pura y de negocio: venta, monto, pin, accesos, actividad, tiempo…
+  utils/        Lógica pura y de negocio: venta, monto, texto, pin, accesos, actividad, tiempo…
   views/        LoginView, CajaView y views/admin/*
   marca.js      Nombre del producto (único lugar)
 tests/rules/    Pruebas de firestore.rules
 tests/unit/     Pruebas de la lógica pura
 scripts/seed-emulador.js
-docs/bitacoras/ Bitácoras de decisiones (Word 01–14)
+docs/bitacoras/ Bitácoras de decisiones (Word 01–15)
 firestore.rules
 ```
 
@@ -87,6 +87,7 @@ Dos roles: **`admin`** (correo y contraseña reales) y **`caja`** (una cuenta de
 - **Número de venta por caja** (`C1-0001`).
 - **Comprobante interno**, no boleta tributaria (la boleta la emite la máquina de tarjetas). No usar la palabra "boleta" en la interfaz.
 - **Autorizaciones del administrador** (aprobación remota en tiempo real): quitar producto/vaciar carro, descuento en pesos sobre un producto, cambio de precio en la venta, anular venta. Cada aprobación vale **10 minutos**. Solo se anulan ventas del **turno actual**. Cambiar cantidad es libre (mínimo 1) y queda registrado, pero **quita el descuento de esa línea** (también al volver a escanear el producto): se aprobó para otra cantidad y hay que pedirlo de nuevo. Al vaciarse el carro empieza una venta nueva: no arrastra cambios, productos quitados ni autorizaciones. La caja puede **cancelar** su solicitud mientras esté pendiente (el administrador ya no podrá aprobarla). Si se recarga la caja mientras espera una **anulación**, la espera se retoma sin reiniciar los 10 minutos; las solicitudes del carro no se retoman, porque el carro se pierde al recargar.
+- **Lector de códigos en la caja**: el efectivo recibido no puede superar el total en más de **$100.000** (`MARGEN_RECIBIDO`), para no registrar un código escaneado como si fuera dinero. Un código escaneado en el campo Cantidad agrega el producto y no cambia la cantidad. Con una venta en curso no se puede cerrar sesión, y el navegador avisa al recargar o cerrar la pestaña.
 - **Sin modo sin conexión** en la primera versión.
 - La caja solo ve el inventario; solo el administrador crea cuentas de caja y empleados. Altas de locales y administradores no se hacen desde la app.
 
@@ -112,7 +113,7 @@ Dos roles: **`admin`** (correo y contraseña reales) y **`caja`** (una cuenta de
 
 ## Verificación antes de dar algo por terminado
 
-1. `npm run test:unit` y, con emuladores encendidos, `npm run test:rules` (hoy 119 pruebas de reglas y 27 unitarias; deben pasar todas).
+1. `npm run test:unit` y, con emuladores encendidos, `npm run test:rules` (hoy 119 pruebas de reglas y 45 unitarias; deben pasar todas).
 2. `npm run build` sin errores.
 3. Probar el flujo en el navegador con `npm run seed` (admin en ventana normal, caja en incógnito: comparten sesión).
 4. Las líneas `PERMISSION_DENIED` en la salida de las pruebas de reglas son **normales** (pruebas de "no debe poder"); importa el resumen final.
@@ -128,4 +129,4 @@ Dos roles: **`admin`** (correo y contraseña reales) y **`caja`** (una cuenta de
 
 ## Documentación
 
-Las decisiones y sus justificaciones están en `docs/bitacoras/` (Word, 01 a 14). Léelas cuando necesites entender el porqué de algo. Al cerrar una etapa con decisiones nuevas, deja un resumen (acuerdos, alternativas descartadas, pendientes) en `docs/bitacoras/` y mantén este archivo y el `README.md` al día cuando cambie la estructura o una regla de negocio.
+Las decisiones y sus justificaciones están en `docs/bitacoras/` (Word, 01 a 15). Léelas cuando necesites entender el porqué de algo. Al cerrar una etapa con decisiones nuevas, deja un resumen (acuerdos, alternativas descartadas, pendientes) en `docs/bitacoras/` y mantén este archivo y el `README.md` al día cuando cambie la estructura o una regla de negocio.

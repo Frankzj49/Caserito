@@ -176,6 +176,7 @@ onMounted(async () => {
 onUnmounted(() => {
   window.removeEventListener('online', alCambiarConexion)
   window.removeEventListener('offline', alCambiarConexion)
+  window.removeEventListener('beforeunload', avisarAlSalir)
   cancelar.forEach((c) => c())
   cancelarTurno.forEach((c) => c())
 })
@@ -269,22 +270,34 @@ function alCerrarTurno() {
   modal.value = null
 }
 
-// Una venta a medias pertenece al empleado que la empezó: no se cambia de empleado ni se
-// cierra el turno hasta cobrarla o vaciarla.
+// Una venta a medias pertenece al empleado que la empezó: no se cambia de empleado, no se
+// cierra el turno ni la sesión hasta cobrarla o vaciarla.
+function bloqueadoPorCarro(accion) {
+  avisoCarro.value =
+    lineasEnCarro.value > 0 ? `Hay una venta en curso. Cóbrala o vacíala antes de ${accion}.` : ''
+  return avisoCarro.value !== ''
+}
+
 function abrirModal(tipo) {
+  if (tipo === 'cambiar' && bloqueadoPorCarro('cambiar de empleado')) return
+  if (tipo === 'cierre' && bloqueadoPorCarro('cerrar el turno')) return
   avisoCarro.value = ''
-  if ((tipo === 'cambiar' || tipo === 'cierre') && lineasEnCarro.value > 0) {
-    avisoCarro.value =
-      tipo === 'cambiar'
-        ? 'Hay una venta en curso. Cóbrala o vacíala antes de cambiar de empleado.'
-        : 'Hay una venta en curso. Cóbrala o vacíala antes de cerrar el turno.'
-    return
-  }
   modal.value = { tipo }
 }
 
+// Al recargar o cerrar la pestaña con una venta en curso, el navegador pide confirmar
+// (el texto lo pone el navegador). El carro solo vive en esta pantalla y se perdería.
+function avisarAlSalir(evento) {
+  evento.preventDefault()
+  evento.returnValue = '' // navegadores antiguos
+}
+
 watch(lineasEnCarro, (n) => {
-  if (n === 0) avisoCarro.value = ''
+  if (n > 0) window.addEventListener('beforeunload', avisarAlSalir)
+  else {
+    window.removeEventListener('beforeunload', avisarAlSalir)
+    avisoCarro.value = ''
+  }
 })
 
 // Anular una venta del turno: se pide la autorización y, si se aprueba, se anula en un solo lote.
@@ -412,6 +425,7 @@ async function cancelarAnulacion() {
 }
 
 async function salir() {
+  if (bloqueadoPorCarro('cerrar sesión')) return
   await auth.cerrarSesion()
   router.replace('/login')
 }
