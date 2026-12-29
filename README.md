@@ -29,6 +29,12 @@ Caserito busca que un minimarket o negocio de barrio pueda llevar su inventario 
 - Retiros e ingresos de efectivo durante el turno.
 - Ventas del turno y cierre de turno con conteo de efectivo y diferencia.
 - Operaciones que requieren la aprobación del administrador: quitar productos o vaciar el carro, descuentos en pesos sobre un producto, cambio de precio en la venta y anulación de ventas del turno. La caja espera la respuesta en tiempo real. Si cambia la cantidad de un producto con descuento, el descuento se quita y hay que pedirlo de nuevo. La caja puede cancelar una solicitud pendiente, y si se recarga mientras espera una anulación, retoma la espera.
+- Venta por peso: al elegir el producto se pide el peso en kilos (hasta 50 kg por línea) y se muestra el importe.
+- Protecciones con el lector: no se registra un efectivo recibido que supere el total en más de $100.000, y un código escaneado en el campo Cantidad agrega el producto sin cambiar la cantidad.
+- Con una venta en curso no se puede cambiar de empleado, cerrar el turno ni cerrar sesión, y el navegador avisa antes de recargar o cerrar la pestaña.
+- Accesibilidad: búsqueda sin tildes, resultados que se recorren con las flechas, foco más visible y botones más grandes en pantallas táctiles.
+- Después de 5 PIN incorrectos seguidos, el teclado se bloquea 30 segundos.
+- Hasta 40 productos distintos por venta.
 
 **Pendiente (hoja de ruta)**
 - Dashboard completo con ventas e historial.
@@ -45,7 +51,7 @@ Caserito busca que un minimarket o negocio de barrio pueda llevar su inventario 
 
 - [Node.js](https://nodejs.org/) reciente (Vite lo exige; `npm install` avisa si la versión no sirve).
 - [Firebase CLI](https://firebase.google.com/docs/cli): `npm install -g firebase-tools`.
-- Java instalado (lo necesita el emulador de Firestore).
+- Java (JDK) 25 o superior: lo necesita el emulador de Firestore y las versiones actuales de Firebase CLI rechazan las anteriores.
 
 ## Puesta en marcha
 
@@ -55,8 +61,18 @@ cd <carpeta>
 npm install
 ```
 
-1. Copia `.env.example` como `.env.local` y completa los valores de la app web de tu proyecto de Firebase.
-   Una variable por línea, **sin comillas ni espacios** alrededor del `=`.
+1. Crea un archivo `.env.local` en la raíz del proyecto, con una variable por línea, **sin comillas ni espacios** alrededor del `=`.
+   Para trabajar solo con los emuladores bastan estas (la clave de API puede ser cualquier texto):
+
+   ```
+   VITE_USE_EMULATORS=true
+   VITE_FIREBASE_API_KEY=demo
+   VITE_FIREBASE_PROJECT_ID=proyecto-pos-core
+   ```
+
+   Para usar un proyecto real, pon `VITE_USE_EMULATORS=false` y completa los valores de su app web:
+   `VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_AUTH_DOMAIN`, `VITE_FIREBASE_PROJECT_ID`,
+   `VITE_FIREBASE_STORAGE_BUCKET`, `VITE_FIREBASE_MESSAGING_SENDER_ID` y `VITE_FIREBASE_APP_ID`.
 2. Con `VITE_USE_EMULATORS=true` la aplicación usa los emuladores locales y no toca datos reales.
 3. En una terminal: `npm run emulators` (panel de los emuladores en <http://localhost:4000>).
 4. En otra terminal: `npm run seed` (carga un local de ejemplo) y luego `npm run dev`.
@@ -95,12 +111,12 @@ PIN de los empleados: Ana Pérez `1111` y Luis Soto `2222`.
 │   └── seed-emulador.js   Datos de ejemplo para los emuladores
 ├── src/
 │   ├── components/        Ventanas y piezas reutilizables
-│   ├── composables/       Escucha de colecciones en tiempo real
+│   ├── composables/       Colecciones en tiempo real y solicitudes de autorización
 │   ├── firebase/          Inicialización de Firebase y alta de cuentas de caja
 │   ├── router/            Rutas y guardas por rol
 │   ├── stores/            Estado (sesión y notificaciones)
 │   ├── styles/            Estilos (CSS propio)
-│   ├── utils/             Lógica de ventas, efectivo, PIN, formatos y actividad
+│   ├── utils/             Lógica de ventas, cantidades y pesos, efectivo, PIN, formatos y actividad
 │   ├── views/             Pantallas (login, caja y panel del administrador)
 │   ├── marca.js           Nombre del producto (único lugar)
 │   └── main.js
