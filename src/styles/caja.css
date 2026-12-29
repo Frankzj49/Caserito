@@ -250,6 +250,27 @@ button.grande {
 }
 
 /* ---------- Comprobante ---------- */
+/* Queda fijo arriba aunque la venta sea larga y la ventana se desplace */
+.vuelto-grande {
+  position: sticky;
+  top: -24px; /* compensa el relleno de .modal: así nada asoma por encima */
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin-bottom: 16px;
+  padding: 12px 16px;
+  border-radius: 12px;
+  background: #efe7f7;
+  color: var(--color-texto);
+}
+
+.vuelto-grande strong {
+  font-size: 3rem;
+  line-height: 1.1;
+  color: var(--color-primario);
+}
+
 .centrado {
   text-align: center;
 }
@@ -277,6 +298,71 @@ button.grande {
 @media (max-width: 860px) {
   .pos {
     grid-template-columns: 1fr;
+  }
+}
+
+/* En pantallas anchas la caja ocupa justo el alto de la ventana: se desplazan la lista del
+   carro y la de resultados, y el total con «Cobrar» queda siempre a la vista.
+   Es solo para pantalla (screen): la impresión del comprobante no cambia. */
+@media screen and (min-width: 861px) {
+  .app-caja {
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+  }
+
+  .contenido-caja {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    min-height: 0;
+    margin: 0 auto;
+    padding: 16px;
+    overflow-y: auto;
+  }
+
+  .contenido-caja > * {
+    flex-shrink: 0;
+  }
+
+  /* La altura mínima evita que la lista desaparezca en ventanas muy bajas */
+  .contenido-caja > .pos {
+    flex: 1 1 0;
+    min-height: 420px;
+    grid-template-rows: minmax(0, 1fr);
+  }
+
+  .pos__buscar,
+  .pos__carro {
+    max-height: 100%;
+  }
+
+  .pos__buscar {
+    overflow-y: auto;
+  }
+
+  .pos__carro {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .pos__carro > * {
+    flex-shrink: 0;
+  }
+
+  .pos__carro > .lineas {
+    flex: 0 1 auto;
+    min-height: 0;
+    /* Espacio para la barra de desplazamiento y para que no se corte el borde de foco */
+    margin-left: -6px;
+    padding: 0 8px 0 6px;
+    overflow-y: auto;
+  }
+
+  /* Anula el margen que .linea hereda de los formularios del panel: caben más productos */
+  .pos__carro .linea {
+    margin: 0;
   }
 }
 

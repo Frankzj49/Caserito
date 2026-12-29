@@ -4,6 +4,7 @@ import { useAuthStore } from '../stores/auth'
 import { useAutorizacion } from '../composables/useAutorizacion'
 import { formatoCLP } from '../utils/formato'
 import { registrarVenta } from '../utils/registrarVenta'
+import { normalizarTexto } from '../utils/texto'
 import {
   MAX_LINEAS,
   MAX_PRECIO,
@@ -34,6 +35,7 @@ const auth = useAuthStore()
 const { solicitud, pedir, cancelar } = useAutorizacion()
 
 const entrada = ref(null)
+const lista = ref(null) // la lista del carro, que se desplaza sola
 const buscar = ref('')
 const aviso = ref('')
 const carro = ref([])
@@ -54,10 +56,10 @@ const esInterno = (c) => /^INT-\d+$/.test(c)
 const porNombre = (a, b) => a.nombre.localeCompare(b.nombre, 'es')
 
 const resultados = computed(() => {
-  const t = buscar.value.trim().toLowerCase()
+  const t = normalizarTexto(buscar.value)
   if (!t) return []
   return activos.value
-    .filter((p) => p.nombre.toLowerCase().includes(t) || (p.codigos ?? []).some((c) => c.toLowerCase().includes(t)))
+    .filter((p) => normalizarTexto(p.nombre).includes(t) || (p.codigos ?? []).some((c) => c.toLowerCase().includes(t)))
     .sort(porNombre)
     .slice(0, 12)
 })
@@ -111,6 +113,18 @@ function avisarDescuentoQuitado(linea) {
   aviso.value = `Cambió la cantidad de «${linea.nombre}»: se quitó su descuento. Si corresponde, pídelo de nuevo.`
 }
 
+// Deja a la vista la línea recién agregada. Se mueve solo la lista, nunca la página.
+async function mostrarLinea(productoId) {
+  await nextTick()
+  const ul = lista.value
+  const li = ul?.children[carro.value.findIndex((l) => l.productoId === productoId)]
+  if (!li) return
+  const caja = ul.getBoundingClientRect()
+  const linea = li.getBoundingClientRect()
+  if (linea.bottom > caja.bottom) ul.scrollTop += linea.bottom - caja.bottom
+  else if (linea.top < caja.top) ul.scrollTop -= caja.top - linea.top
+}
+
 function agregar(p) {
   aviso.value = ''
   const existente = carro.value.find((l) => l.productoId === p.id)
@@ -121,6 +135,7 @@ function agregar(p) {
     return
   }
   agregarAlCarro(carro.value, p, 1)
+  mostrarLinea(p.id)
   buscar.value = ''
   if (teniaDescuento) avisarDescuentoQuitado(existente)
   else if ((p.stock ?? 0) <= 0) {
@@ -420,7 +435,7 @@ async function confirmarCobro({ metodo, recibido }) {
 
       <p v-if="!carro.length" class="suave">Escanea o busca un producto para empezar.</p>
 
-      <ul v-else class="lineas">
+      <ul v-else ref="lista" class="lineas">
         <li v-for="l in carro" :key="l.productoId" class="linea">
           <div class="linea__fila">
             <div class="linea__nombre">
