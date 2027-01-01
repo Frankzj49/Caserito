@@ -58,8 +58,6 @@ docs/bitacoras/ Bitácoras de decisiones (Word 01–16)
 firestore.rules
 ```
 
-Nota: `src/views/HomeView.vue` es un archivo obsoleto que debe borrarse.
-
 ## Roles y modelo de datos
 
 Dos roles: **`admin`** (correo y contraseña reales) y **`caja`** (una cuenta de Firebase por caja; los empleados se identifican con un **PIN de 4 dígitos único en el local** dentro de esa sesión). Todo lo de un local cuelga de `locales/{localId}` (diseño "consciente del local": sirve para un proyecto compartido o uno por local; la decisión de infraestructura sigue abierta).
