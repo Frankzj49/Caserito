@@ -362,6 +362,20 @@ describe('Ventas', () => {
     }
     await assertSucceeds(lote.commit())
   })
+
+  // [FALTA CORREGIR] Las reglas solo exigen que `total` sea un entero >= 0:
+  // no comprueban que coincida con la suma de los ítems. Esta prueba deja
+  // registrado que hoy es posible declarar un total menor al real.
+  // Ver conversación de seguridad del 2027-01-01: pendiente de corregir
+  // `ventaValida()` para sumar `items[].precio * items[].cantidad`.
+  it('[FALTA CORREGIR] hoy se acepta un total que no coincide con los ítems', async () => {
+    await assertSucceeds(
+      registrarVenta(como('caja1'), {
+        // 2 bebidas a $1.000 valen $2.000; se declara un total de $1.
+        venta: ventaDatos({ total: 1 }),
+      }),
+    )
+  })
 })
 
 // ===================================================================
@@ -417,6 +431,23 @@ describe('Anulación de ventas', () => {
     await crearAutorizacion('a-ok')
     await anular(como('caja1'), 'a-ok')
     await assertFails(anular(como('caja1'), 'a-ok'))
+  })
+
+  it('una autorización aprobada para una venta NO sirve para anular otra venta', async () => {
+    await registrarVenta(como('caja1'), { ventaId: 'v1' })
+    await registrarVenta(como('caja1'), {
+      ventaId: 'v2',
+      venta: ventaDatos({ numero: 'C1-0002', secuencia: 2 }),
+      seq: 2,
+    })
+    await crearAutorizacion('a-ok') // aprobada para ventaId: 'v1'
+    const anularOtra = writeBatch(como('caja1'))
+    anularOtra.update(doc(como('caja1'), 'locales/L1/ventas/v2'), {
+      estado: 'anulada',
+      anulacion: { autorizacionId: 'a-ok', motivo: 'reusar autorización de otra venta', empleadoId: 'e1' },
+    })
+    anularOtra.update(doc(como('caja1'), 'locales/L1/productos/p1'), { stock: increment(2), ultimaVentaId: 'v2' })
+    await assertFails(anularOtra.commit())
   })
 })
 
