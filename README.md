@@ -2,7 +2,7 @@
 
 Sistema web de **punto de venta y gestión** para locales comerciales pequeños en Chile: inventario, ventas, cajas, turnos, empleados y roles, con soporte para varios locales.
 
-> **Estado:** en desarrollo (versión 0.1). Repositorio privado.
+> **Estado:** en desarrollo (versión 0.1).
 
 ## ¿Qué es?
 
