@@ -434,19 +434,20 @@ describe('Anulación de ventas', () => {
   })
 
   it('una autorización aprobada para una venta NO sirve para anular otra venta', async () => {
-    await registrarVenta(como('caja1'), { ventaId: 'v1' })
-    await registrarVenta(como('caja1'), {
+    const db = como('caja1')
+    await registrarVenta(db, { ventaId: 'v1' })
+    await registrarVenta(db, {
       ventaId: 'v2',
       venta: ventaDatos({ numero: 'C1-0002', secuencia: 2 }),
       seq: 2,
     })
     await crearAutorizacion('a-ok') // aprobada para ventaId: 'v1'
-    const anularOtra = writeBatch(como('caja1'))
-    anularOtra.update(doc(como('caja1'), 'locales/L1/ventas/v2'), {
+    const anularOtra = writeBatch(db)
+    anularOtra.update(doc(db, 'locales/L1/ventas/v2'), {
       estado: 'anulada',
       anulacion: { autorizacionId: 'a-ok', motivo: 'reusar autorización de otra venta', empleadoId: 'e1' },
     })
-    anularOtra.update(doc(como('caja1'), 'locales/L1/productos/p1'), { stock: increment(2), ultimaVentaId: 'v2' })
+    anularOtra.update(doc(db, 'locales/L1/productos/p1'), { stock: increment(2), ultimaVentaId: 'v2' })
     await assertFails(anularOtra.commit())
   })
 })
