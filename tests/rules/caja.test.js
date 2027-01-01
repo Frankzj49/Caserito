@@ -173,7 +173,7 @@ describe('Venta con muchos productos', () => {
       numero: 'C1-0001', secuencia: 1, cajaId: 'c1', turnoId: 't1', empleadoId: 'e1',
       estado: 'completada', metodoPago: 'efectivo', total: N * 1000, neto: 33613, iva: 6387,
       items: Array.from({ length: N }, (_, i) => ({
-        productoId: `g${i + 1}`, nombre: `Producto ${i + 1}`, cantidad: 1, precio: 1000,
+        productoId: `g${i + 1}`, nombre: `Producto ${i + 1}`, cantidad: 1, precio: 1000, subtotal: 1000,
       })),
       createdAt: serverTimestamp(),
     })
