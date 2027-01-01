@@ -62,6 +62,27 @@ service cloud.firestore {
         );
     }
 
+    // Subtotal del ítem en la posición i (0 si no existe esa posición).
+    // El subtotal de cada línea ya lo calculó la app (precio × cantidad, con el
+    // redondeo de la venta por peso, menos el descuento); aquí solo se suman.
+    function subtotalEn(items, i) {
+      return i < items.size() ? items[i].subtotal : 0;
+    }
+
+    // Suma de los subtotales de hasta MAX_LINEAS = 40 ítems (tope ya acordado en
+    // utils/venta.js). Las reglas no tienen un "reduce" sobre listas, así que se
+    // desenrolla a mano; por eso el tope de líneas por venta.
+    function sumaSubtotales(items) {
+      return subtotalEn(items,0) + subtotalEn(items,1) + subtotalEn(items,2) + subtotalEn(items,3) + subtotalEn(items,4) +
+        subtotalEn(items,5) + subtotalEn(items,6) + subtotalEn(items,7) + subtotalEn(items,8) + subtotalEn(items,9) +
+        subtotalEn(items,10) + subtotalEn(items,11) + subtotalEn(items,12) + subtotalEn(items,13) + subtotalEn(items,14) +
+        subtotalEn(items,15) + subtotalEn(items,16) + subtotalEn(items,17) + subtotalEn(items,18) + subtotalEn(items,19) +
+        subtotalEn(items,20) + subtotalEn(items,21) + subtotalEn(items,22) + subtotalEn(items,23) + subtotalEn(items,24) +
+        subtotalEn(items,25) + subtotalEn(items,26) + subtotalEn(items,27) + subtotalEn(items,28) + subtotalEn(items,29) +
+        subtotalEn(items,30) + subtotalEn(items,31) + subtotalEn(items,32) + subtotalEn(items,33) + subtotalEn(items,34) +
+        subtotalEn(items,35) + subtotalEn(items,36) + subtotalEn(items,37) + subtotalEn(items,38) + subtotalEn(items,39);
+    }
+
     // Venta nueva: número y secuencia de la propia caja, turno abierto, etc.
     function ventaValida(localId) {
       let v = request.resource.data;
@@ -71,7 +92,8 @@ service cloud.firestore {
         && v.estado == 'completada'
         && v.metodoPago in ['efectivo', 'tarjeta']
         && v.total is int && v.total >= 0
-        && v.items is list && v.items.size() > 0
+        && v.items is list && v.items.size() > 0 && v.items.size() <= 40
+        && v.total == sumaSubtotales(v.items)
         && v.secuencia is int
         && v.secuencia == get(cajaPath).data.secuenciaVenta + 1
         && getAfter(cajaPath).data.secuenciaVenta == v.secuencia

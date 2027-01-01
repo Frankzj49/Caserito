@@ -83,7 +83,7 @@ function ventaDatos(extra = {}) {
     estado: 'completada',
     metodoPago: 'efectivo',
     total: 2000,
-    items: [{ productoId: 'p1', nombre: 'Bebida', cantidad: 2, precio: 1000 }],
+    items: [{ productoId: 'p1', nombre: 'Bebida', cantidad: 2, precio: 1000, subtotal: 2000 }],
     createdAt: serverTimestamp(),
     ...extra,
   }
@@ -319,7 +319,7 @@ describe('Ventas', () => {
       const lote = writeBatch(db)
       lote.set(doc(db, 'locales/L1/ventas/vpeso'), ventaDatos({
         total: 900,
-        items: [{ productoId: 'fruta', nombre: 'Fruta', cantidad: 500, porPeso: true, precio: 1800 }],
+        items: [{ productoId: 'fruta', nombre: 'Fruta', cantidad: 500, porPeso: true, precio: 1800, subtotal: 900 }],
       }))
       lote.update(doc(db, 'locales/L1/cajas/c1'), { secuenciaVenta: 1 })
       lote.update(doc(db, 'locales/L1/productos/fruta'), { stock: increment(delta), ultimaVentaId: 'vpeso' })
@@ -349,7 +349,7 @@ describe('Ventas', () => {
     lote.set(doc(db, 'locales/L1/ventas/vgrande'), ventaDatos({
       total: 12000,
       items: Array.from({ length: 12 }, (_, i) => ({
-        productoId: `m${i + 1}`, nombre: `Producto ${i + 1}`, cantidad: 1, precio: 1000,
+        productoId: `m${i + 1}`, nombre: `Producto ${i + 1}`, cantidad: 1, precio: 1000, subtotal: 1000,
       })),
     }))
     lote.update(doc(db, 'locales/L1/cajas/c1'), { secuenciaVenta: 1 })
@@ -363,18 +363,38 @@ describe('Ventas', () => {
     await assertSucceeds(lote.commit())
   })
 
-  // [FALTA CORREGIR] Las reglas solo exigen que `total` sea un entero >= 0:
-  // no comprueban que coincida con la suma de los ítems. Esta prueba deja
-  // registrado que hoy es posible declarar un total menor al real.
-  // Ver conversación de seguridad del 2027-01-01: pendiente de corregir
-  // `ventaValida()` para sumar `items[].precio * items[].cantidad`.
-  it('[FALTA CORREGIR] hoy se acepta un total que no coincide con los ítems', async () => {
-    await assertSucceeds(
+  // `ventaValida()` exige que `total` sea exactamente la suma de `items[].subtotal`
+  // (revisión de seguridad 2027-01-01): una venta con un total menor al real se rechaza.
+  it('una venta con el total falseado (no coincide con los ítems) se rechaza', async () => {
+    await assertFails(
       registrarVenta(como('caja1'), {
-        // 2 bebidas a $1.000 valen $2.000; se declara un total de $1.
+        // 2 bebidas a $1.000 valen $2.000 (items[0].subtotal: 2000); se declara total: 1.
         venta: ventaDatos({ total: 1 }),
       }),
     )
+  })
+
+  it('una venta con más de 40 líneas se rechaza (no se puede sumar el subtotal más allá del tope)', async () => {
+    const db = como('caja1')
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      for (let i = 1; i <= 41; i++) {
+        await setDoc(doc(ctx.firestore(), `locales/L1/productos/x${i}`), {
+          nombre: `Producto ${i}`, precio: 1000, stock: 10, stockMinimo: 5, codigos: [`x${i}`],
+        })
+      }
+    })
+    const lote = writeBatch(db)
+    lote.set(doc(db, 'locales/L1/ventas/v41'), ventaDatos({
+      total: 41000,
+      items: Array.from({ length: 41 }, (_, i) => ({
+        productoId: `x${i + 1}`, nombre: `Producto ${i + 1}`, cantidad: 1, precio: 1000, subtotal: 1000,
+      })),
+    }))
+    lote.update(doc(db, 'locales/L1/cajas/c1'), { secuenciaVenta: 1 })
+    for (let i = 1; i <= 41; i++) {
+      lote.update(doc(db, `locales/L1/productos/x${i}`), { stock: increment(-1), ultimaVentaId: 'v41' })
+    }
+    await assertFails(lote.commit())
   })
 })
 
